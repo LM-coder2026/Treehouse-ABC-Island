@@ -1,0 +1,285 @@
+import { SpeechAccent } from '../types/game';
+
+export type SfxKind =
+  | 'tap'
+  | 'correct'
+  | 'hint'
+  | 'celebrate'
+  | 'tile'
+  | 'fanfare'
+  | 'reward'
+  | 'pop'
+  | 'streak';
+
+let sharedAudioCtx: AudioContext | null = null;
+let safetyTimerId: ReturnType<typeof setTimeout> | null = null;
+let fallbackTimerId: ReturnType<typeof setTimeout> | null = null;
+let lastSpokenKey = '';
+let lastSpokenTime = 0;
+
+function clearSpeechTimers() {
+  if (safetyTimerId !== null) {
+    clearTimeout(safetyTimerId);
+    safetyTimerId = null;
+  }
+  if (fallbackTimerId !== null) {
+    clearTimeout(fallbackTimerId);
+    fallbackTimerId = null;
+  }
+}
+
+export function normalizeSpeechText(
+  text: string,
+  singleLetterOnly = false
+): string {
+  const trimmed = text.trim().replace(/\s+/g, ' ');
+  if (!trimmed) return '';
+
+  // Remove duplicated adjacent identical single letters (e.g. "D d", "D, d")
+  let cleaned = trimmed.replace(/\b([A-Za-z])[\s,.-]+\1\b/gi, '$1');
+
+  if (singleLetterOnly) {
+    // Strip trailing example word clauses like "D, as in dog", "D, duh, dog", "D. dog", "D - dog"
+    const letterLeadMatch = cleaned.match(
+      /^([A-Za-z])(?:\s*[,.-]\s*(?:as in\s+)?[A-Za-z]+)+$/i
+    );
+    if (letterLeadMatch) {
+      return letterLeadMatch[1].toUpperCase();
+    }
+
+    // If a prompt starts with an instruction + trailing duplicate cue ("Find the matching letter for D. D, as in dog")
+    const sentenceWithTrailingCue = cleaned.match(
+      /^(Find the matching letter for [A-Za-z])(?:[.,\s]+.*)?$/i
+    );
+    if (sentenceWithTrailingCue) {
+      return sentenceWithTrailingCue[1];
+    }
+
+    // Single letter by itself -> ensure crisp uppercase letter name
+    if (/^[A-Za-z]$/.test(cleaned)) {
+      return cleaned.toUpperCase();
+    }
+  }
+
+  return cleaned;
+}
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx) {
+    try {
+      sharedAudioCtx = new AudioCtx();
+    } catch {
+      return null;
+    }
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+function playTone(
+  ctx: AudioContext,
+  freq: number,
+  startOffset: number,
+  duration: number,
+  type: OscillatorType = 'sine',
+  peakGain = 0.14
+) {
+  const now = ctx.currentTime + startOffset;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+export function playSfx(kind: SfxKind, enabled: boolean) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    if (kind === 'tap') {
+      playTone(ctx, 520, 0, 0.08, 'triangle', 0.09);
+    } else if (kind === 'tile') {
+      playTone(ctx, 620, 0, 0.07, 'sine', 0.1);
+    } else if (kind === 'hint') {
+      // Gentle warm questioning marimba notes (never harsh buzzer)
+      playTone(ctx, 392, 0, 0.14, 'triangle', 0.09);
+      playTone(ctx, 330, 0.11, 0.18, 'triangle', 0.08);
+    } else if (kind === 'correct') {
+      playTone(ctx, 523.25, 0, 0.14, 'triangle', 0.13);
+      playTone(ctx, 659.25, 0.09, 0.15, 'triangle', 0.13);
+      playTone(ctx, 783.99, 0.18, 0.24, 'triangle', 0.14);
+    } else if (kind === 'celebrate') {
+      // Rich joyful chime arpeggio
+      playTone(ctx, 523.25, 0, 0.14, 'triangle', 0.13);
+      playTone(ctx, 659.25, 0.08, 0.15, 'triangle', 0.13);
+      playTone(ctx, 783.99, 0.16, 0.18, 'triangle', 0.14);
+      playTone(ctx, 1046.5, 0.25, 0.34, 'triangle', 0.15);
+      playTone(ctx, 1318.51, 0.32, 0.42, 'sine', 0.09);
+    } else if (kind === 'fanfare') {
+      // Station completion triumphant fanfare + warm octave sparkle
+      playTone(ctx, 392.0, 0, 0.11, 'triangle', 0.12);
+      playTone(ctx, 523.25, 0.09, 0.12, 'triangle', 0.13);
+      playTone(ctx, 659.25, 0.18, 0.12, 'triangle', 0.13);
+      playTone(ctx, 783.99, 0.27, 0.18, 'triangle', 0.15);
+      playTone(ctx, 659.25, 0.4, 0.11, 'triangle', 0.12);
+      playTone(ctx, 1046.5, 0.5, 0.5, 'triangle', 0.16);
+      playTone(ctx, 1567.98, 0.54, 0.46, 'sine', 0.08);
+    } else if (kind === 'reward') {
+      // Magical glockenspiel cascade for daily login reward
+      playTone(ctx, 659.25, 0, 0.12, 'sine', 0.13);
+      playTone(ctx, 783.99, 0.08, 0.12, 'sine', 0.13);
+      playTone(ctx, 987.77, 0.16, 0.14, 'sine', 0.13);
+      playTone(ctx, 1174.66, 0.24, 0.16, 'sine', 0.13);
+      playTone(ctx, 1318.51, 0.32, 0.24, 'triangle', 0.14);
+      playTone(ctx, 1567.98, 0.4, 0.42, 'sine', 0.12);
+    } else if (kind === 'pop') {
+      // Crisp bubbly water-drop pop sweep
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(380, now);
+      osc.frequency.exponentialRampToValueAtTime(840, now + 0.075);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.15, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } else if (kind === 'streak') {
+      // Rising combo multiplier sparkle
+      playTone(ctx, 587.33, 0, 0.09, 'triangle', 0.12);
+      playTone(ctx, 783.99, 0.06, 0.1, 'triangle', 0.13);
+      playTone(ctx, 1046.5, 0.12, 0.16, 'sine', 0.14);
+      playTone(ctx, 1318.51, 0.18, 0.22, 'sine', 0.12);
+    }
+  } catch {
+    // Audio playback can fail silently if blocked by browser policy
+  }
+}
+
+export function isSpeechSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof SpeechSynthesisUtterance !== 'undefined'
+  );
+}
+
+export function stopSpeech() {
+  clearSpeechTimers();
+  if (isSpeechSupported()) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+export function speakEnglish(
+  text: string,
+  options: {
+    enabled: boolean;
+    accent: SpeechAccent;
+    slow?: boolean;
+    singleLetterOnly?: boolean;
+    onStart?: () => void;
+    onEnd?: () => void;
+  }
+): boolean {
+  const spokenText = normalizeSpeechText(text, options.singleLetterOnly);
+  if (!options.enabled || !spokenText) {
+    options.onEnd?.();
+    return false;
+  }
+
+  // Prevent duplicate back-to-back utterance of identical text within 150ms
+  const now = Date.now();
+  const dedupeKey = `${spokenText}|${options.slow ? 'slow' : 'norm'}|${options.accent}`;
+  if (dedupeKey === lastSpokenKey && now - lastSpokenTime < 150) {
+    return false;
+  }
+  lastSpokenKey = dedupeKey;
+  lastSpokenTime = now;
+
+  clearSpeechTimers();
+
+  if (!isSpeechSupported()) {
+    // Graceful visual-caption fallback when speech synthesis isn't supported
+    options.onStart?.();
+    fallbackTimerId = setTimeout(() => {
+      fallbackTimerId = null;
+      options.onEnd?.();
+    }, options.slow ? 1200 : 850);
+    return false;
+  }
+
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.lang = options.accent;
+    utterance.rate = options.slow ? 0.65 : 0.92;
+    utterance.pitch = 1.05;
+
+    const voices = window.speechSynthesis.getVoices();
+    const exactVoice = voices.find((v) =>
+      v.lang.toLowerCase().startsWith(options.accent.toLowerCase())
+    );
+    const englishVoice =
+      exactVoice ?? voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    if (englishVoice) {
+      utterance.voice = englishVoice;
+    }
+
+    let started = false;
+    let ended = false;
+    const startOnce = () => {
+      if (!started) {
+        started = true;
+        options.onStart?.();
+      }
+    };
+    const finish = () => {
+      if (!ended) {
+        ended = true;
+        clearSpeechTimers();
+        options.onEnd?.();
+      }
+    };
+
+    utterance.onstart = startOnce;
+    utterance.onend = finish;
+    utterance.onerror = finish;
+
+    startOnce();
+    window.speechSynthesis.speak(utterance);
+
+    // Safety timeout in headless browsers where speechSynthesis events never fire
+    safetyTimerId = setTimeout(finish, options.slow ? 2200 : 1500);
+    return true;
+  } catch {
+    clearSpeechTimers();
+    options.onEnd?.();
+    return false;
+  }
+}
