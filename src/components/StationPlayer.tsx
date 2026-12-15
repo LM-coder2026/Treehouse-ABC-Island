@@ -15,18 +15,24 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { STATION_META } from '../data/curriculum';
-import { evaluateChoiceAnswer, evaluateSpellingAttempt } from '../game/engine';
+import {
+  evaluateChoiceAnswer,
+  evaluateSentenceAttempt,
+  evaluateSpellingAttempt,
+} from '../game/engine';
 import { calculateStreakBonus } from '../game/tracing';
 import {
   ChoiceQuestion,
   GameSettings,
   RoundQuestion,
+  SentenceQuestion,
   SpellingQuestion,
   StationId,
 } from '../types/game';
 import { playSfx, speakEnglish, stopSpeech } from '../utils/audio';
 import { ConfettiOverlay } from './ConfettiOverlay';
 import { EchoChallenge } from './EchoChallenge';
+import { PhonicsSpeakStage } from './PhonicsSpeakStage';
 import { VisualToken } from './VisualToken';
 
 interface StationPlayerProps {
@@ -71,6 +77,7 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
   const [roundCompleted, setRoundCompleted] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [echoOpen, setEchoOpen] = useState(false);
+  const [practiceMode, setPracticeMode] = useState<'tap' | 'speak'>('tap');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [masteredTokens, setMasteredTokens] = useState<
@@ -82,11 +89,16 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
   const [usedBankIndices, setUsedBankIndices] = useState<(number | null)[]>([]);
   const [wrongSlots, setWrongSlots] = useState<number[]>([]);
 
+  // Sentence builder state
+  const [enteredWords, setEnteredWords] = useState<(string | null)[]>([]);
+  const [usedWordBankIndices, setUsedWordBankIndices] = useState<(number | null)[]>([]);
+  const [wrongWordSlots, setWrongWordSlots] = useState<number[]>([]);
+
   const question = questions[qIndex];
   const meta = STATION_META[station];
   const soundOn = settings.speechEnabled || settings.sfxEnabled;
 
-  // Initialize spelling slots whenever question changes
+  // Initialize spelling / sentence slots whenever question changes
   useEffect(() => {
     setEliminatedIds([]);
     setNudgeId(null);
@@ -96,6 +108,7 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
     setEchoOpen(false);
     setFeedbackMessage(null);
     setWrongSlots([]);
+    setWrongWordSlots([]);
 
     if (question?.kind === 'spelling') {
       const chars = question.targetWord.split('');
@@ -109,13 +122,23 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
       setEnteredLetters([]);
       setUsedBankIndices([]);
     }
+
+    if (question?.kind === 'sentence') {
+      setEnteredWords(question.targetWords.map(() => null));
+      setUsedWordBankIndices(question.targetWords.map(() => null));
+    } else {
+      setEnteredWords([]);
+      setUsedWordBankIndices([]);
+    }
   }, [qIndex, question]);
 
   const speakCurrent = useCallback(
     (slow = false) => {
       if (!question) return;
       const text =
-        slow && question.kind === 'choice' && question.slowSpeechText
+        slow &&
+        (question.kind === 'choice' || question.kind === 'sentence') &&
+        question.slowSpeechText
           ? question.slowSpeechText
           : question.speechText;
       speakEnglish(text, {
@@ -221,6 +244,45 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
       setTimeout(() => setNudgeId(null), 220);
     }
   };
+
+  const handleSpeakMatched = useCallback(
+    (choiceQ: ChoiceQuestion, heardLabel: string, usedSelfCheck: boolean) => {
+      if (solved) return;
+      const isFinalQuestion = qIndex + 1 >= questions.length;
+      let earnedBonus = 0;
+      if (!hadWrongAttempt) {
+        const nextStreak = streak + 1;
+        setFirstTryCount((c) => c + 1);
+        setStreak(nextStreak);
+        earnedBonus = calculateStreakBonus(nextStreak).bonusStarAwarded;
+        if (earnedBonus > 0) {
+          setBonusStars((b) => b + earnedBonus);
+        }
+      } else {
+        setStreak(0);
+      }
+
+      playSfx(
+        isFinalQuestion ? 'celebrate' : earnedBonus > 0 ? 'streak' : 'correct',
+        settings.sfxEnabled
+      );
+      setSolved(true);
+      setMasteredTokens((prev) => [...prev, choiceQ.masteryToken]);
+      const praise = PRAISE_PHRASES[qIndex % PRAISE_PHRASES.length];
+      const baseFeedback = usedSelfCheck
+        ? `${praise} Great speaking!`
+        : `${praise} Heard "${heardLabel}"!`;
+      setFeedbackMessage(
+        earnedBonus > 0 ? `${baseFeedback} +1 Streak Bonus ★!` : baseFeedback
+      );
+    },
+    [solved, qIndex, questions.length, hadWrongAttempt, streak, settings.sfxEnabled]
+  );
+
+  const handleSpeakWrongAttempt = useCallback(() => {
+    setHadWrongAttempt(true);
+    setStreak(0);
+  }, []);
 
   // Spelling handlers
   const handleSpellingTileTap = useCallback(
@@ -347,6 +409,129 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
     setWrongSlots([]);
   }, [solved, question, settings.sfxEnabled]);
 
+  // Sentence builder handlers
+  const handleSentenceTileTap = useCallback(
+    (bankIdx: number, word: string) => {
+      if (solved || question?.kind !== 'sentence') return;
+      if (usedWordBankIndices.includes(bankIdx)) return;
+
+      const emptySlot = enteredWords.findIndex((val) => val === null);
+      if (emptySlot === -1) return;
+
+      playSfx('tile', settings.sfxEnabled);
+      if (settings.speechEnabled) {
+        speakEnglish(word, {
+          enabled: settings.speechEnabled,
+          accent: settings.accent,
+        });
+      }
+
+      const nextWords = [...enteredWords];
+      nextWords[emptySlot] = word;
+      const nextUsed = [...usedWordBankIndices];
+      nextUsed[emptySlot] = bankIdx;
+
+      setEnteredWords(nextWords);
+      setUsedWordBankIndices(nextUsed);
+      setWrongWordSlots([]);
+
+      const check = evaluateSentenceAttempt(question.targetWords, nextWords);
+      if (check.isComplete) {
+        if (check.isCorrect) {
+          const isFinalQuestion = qIndex + 1 >= questions.length;
+          let earnedBonus = 0;
+          if (!hadWrongAttempt) {
+            const nextStreak = streak + 1;
+            setFirstTryCount((c) => c + 1);
+            setStreak(nextStreak);
+            earnedBonus = calculateStreakBonus(nextStreak).bonusStarAwarded;
+            if (earnedBonus > 0) {
+              setBonusStars((b) => b + earnedBonus);
+            }
+          } else {
+            setStreak(0);
+          }
+
+          playSfx(
+            isFinalQuestion ? 'celebrate' : earnedBonus > 0 ? 'streak' : 'correct',
+            settings.sfxEnabled
+          );
+          setSolved(true);
+          setMasteredTokens((prev) => [...prev, question.masteryToken]);
+          const praise = PRAISE_PHRASES[qIndex % PRAISE_PHRASES.length];
+          setFeedbackMessage(
+            earnedBonus > 0 ? `${praise} +1 Streak Bonus ★!` : praise
+          );
+          if (settings.speechEnabled) {
+            setTimeout(() => {
+              speakEnglish(question.speechText, {
+                enabled: settings.speechEnabled,
+                accent: settings.accent,
+              });
+            }, 340);
+          }
+        } else {
+          playSfx('hint', settings.sfxEnabled);
+          setHadWrongAttempt(true);
+          setStreak(0);
+          setWrongWordSlots(check.wrongIndices);
+          setShowHint(true);
+          setFeedbackMessage(
+            'Almost! Tap any highlighted word slot to move it and try again.'
+          );
+        }
+      }
+    },
+    [
+      solved,
+      question,
+      usedWordBankIndices,
+      enteredWords,
+      settings.sfxEnabled,
+      settings.speechEnabled,
+      settings.accent,
+      hadWrongAttempt,
+      streak,
+      qIndex,
+      questions.length,
+    ]
+  );
+
+  const handleClearSentenceSlot = useCallback(
+    (slotIdx: number) => {
+      if (solved || question?.kind !== 'sentence') return;
+      if (enteredWords[slotIdx] === null) return;
+
+      playSfx('tap', settings.sfxEnabled);
+      const nextWords = [...enteredWords];
+      nextWords[slotIdx] = null;
+      const nextUsed = [...usedWordBankIndices];
+      nextUsed[slotIdx] = null;
+      setEnteredWords(nextWords);
+      setUsedWordBankIndices(nextUsed);
+      setWrongWordSlots([]);
+    },
+    [solved, question, enteredWords, usedWordBankIndices, settings.sfxEnabled]
+  );
+
+  const handleUndoSentence = useCallback(() => {
+    if (solved || question?.kind !== 'sentence') return;
+    for (let i = enteredWords.length - 1; i >= 0; i--) {
+      if (enteredWords[i] !== null) {
+        handleClearSentenceSlot(i);
+        break;
+      }
+    }
+  }, [solved, question, enteredWords, handleClearSentenceSlot]);
+
+  const handleResetSentence = useCallback(() => {
+    if (solved || question?.kind !== 'sentence') return;
+    playSfx('tap', settings.sfxEnabled);
+    setEnteredWords(question.targetWords.map(() => null));
+    setUsedWordBankIndices(question.targetWords.map(() => null));
+    setWrongWordSlots([]);
+  }, [solved, question, settings.sfxEnabled]);
+
   // Keyboard shortcuts: Space repeats audio, Enter advances when solved, A-Z types into Word Builder, Esc returns to map
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -363,6 +548,12 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
       if (e.key === 'Enter' && solved) {
         e.preventDefault();
         advanceQuestion();
+        return;
+      }
+
+      if (question?.kind === 'sentence' && !solved && e.key === 'Backspace') {
+        e.preventDefault();
+        handleUndoSentence();
         return;
       }
 
@@ -400,6 +591,7 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
     usedBankIndices,
     handleBackspaceSpelling,
     handleSpellingTileTap,
+    handleUndoSentence,
   ]);
 
   const choiceGridClass = useMemo(() => {
@@ -601,7 +793,7 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
                 <span>Hint</span>
               </button>
 
-              {question.echoTarget && (
+              {question.echoTarget && !(practiceMode === 'speak' && question.kind === 'choice' && question.speakPrompt) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -624,6 +816,60 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
             </div>
           </div>
 
+          {/* Tap Mode vs. Microphone Speak Mode Toggle for Letters & Phonics */}
+          {(station === 'letters' || station === 'phonology') &&
+            question.kind === 'choice' &&
+            question.speakPrompt && (
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F4F8F6] px-3.5 py-2 rounded-2xl border border-[#D8E6DF]">
+                <div className="text-xs font-semibold text-[#3E635B]">
+                  {practiceMode === 'speak'
+                    ? 'Speak Mode: Say the letter sound or word aloud'
+                    : 'Tap Mode: Pick the matching card'}
+                </div>
+                <div
+                  className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-[#D8E6DF]"
+                  role="tablist"
+                  aria-label="Phonics practice mode"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={practiceMode === 'tap'}
+                    onClick={() => {
+                      playSfx('tap', settings.sfxEnabled);
+                      setPracticeMode('tap');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-display font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                      practiceMode === 'tap'
+                        ? 'bg-[#0D9488] text-white'
+                        : 'text-[#3E635B] hover:text-[#16302B]'
+                    }`}
+                  >
+                    Tap Mode
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={practiceMode === 'speak'}
+                    onClick={() => {
+                      stopSpeech();
+                      playSfx('tap', settings.sfxEnabled);
+                      setEchoOpen(false);
+                      setPracticeMode('speak');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-display font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                      practiceMode === 'speak'
+                        ? 'bg-[#0284C7] text-white'
+                        : 'text-[#3E635B] hover:text-[#16302B]'
+                    }`}
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    <span>Speak Mode</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
           {/* Optional Helpful Hint Banner */}
           {showHint && (
             <div className="px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-sm font-medium flex items-center gap-2.5">
@@ -633,7 +879,7 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
           )}
 
           {/* Optional Echo Challenge ("Say It!") Speaking Card */}
-          {echoOpen && question.echoTarget && (
+          {echoOpen && question.echoTarget && !(practiceMode === 'speak' && question.kind === 'choice' && question.speakPrompt) && (
             <EchoChallenge
               targetText={question.echoTarget}
               accent={settings.accent}
@@ -644,8 +890,25 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
             />
           )}
 
-          {/* CHOICE QUESTION STAGE */}
-          {question.kind === 'choice' && (
+          {/* SPEAK MODE STAGE (Letters & Sounds / Sound Detective) */}
+          {(station === 'letters' || station === 'phonology') &&
+          practiceMode === 'speak' &&
+          question.kind === 'choice' &&
+          question.speakPrompt ? (
+            <PhonicsSpeakStage
+              questionId={question.id}
+              speakPrompt={question.speakPrompt}
+              accent={settings.accent}
+              speechEnabled={settings.speechEnabled}
+              sfxEnabled={settings.sfxEnabled}
+              showHebrewCues={settings.showHebrewCues}
+              solved={solved}
+              onMatched={(heard, usedSelfCheck) =>
+                handleSpeakMatched(question, heard, usedSelfCheck)
+              }
+              onWrongAttempt={handleSpeakWrongAttempt}
+            />
+          ) : question.kind === 'choice' && (
             <div className="flex flex-col items-center gap-6">
               {/* Central Target Showcase (Letter, Word, or Picture) */}
               {(question.displayLetter ||
@@ -742,6 +1005,21 @@ export const StationPlayer: React.FC<StationPlayerProps> = ({
               onClearSlot={handleClearSlot}
               onBackspace={handleBackspaceSpelling}
               onReset={handleResetSpelling}
+            />
+          )}
+
+          {/* SENTENCE BUILDER STAGE */}
+          {question.kind === 'sentence' && (
+            <SentenceStage
+              question={question}
+              enteredWords={enteredWords}
+              usedBankIndices={usedWordBankIndices}
+              wrongSlots={wrongWordSlots}
+              solved={solved}
+              onTileTap={handleSentenceTileTap}
+              onClearSlot={handleClearSentenceSlot}
+              onUndo={handleUndoSentence}
+              onReset={handleResetSentence}
             />
           )}
 
@@ -904,3 +1182,135 @@ const SpellingStage: React.FC<SpellingStageProps> = ({
     </div>
   );
 };
+
+interface SentenceStageProps {
+  question: SentenceQuestion;
+  enteredWords: (string | null)[];
+  usedBankIndices: (number | null)[];
+  wrongSlots: number[];
+  solved: boolean;
+  onTileTap: (bankIdx: number, word: string) => void;
+  onClearSlot: (slotIdx: number) => void;
+  onUndo: () => void;
+  onReset: () => void;
+}
+
+const SentenceStage: React.FC<SentenceStageProps> = ({
+  question,
+  enteredWords,
+  usedBankIndices,
+  wrongSlots,
+  solved,
+  onTileTap,
+  onClearSlot,
+  onUndo,
+  onReset,
+}) => {
+  return (
+    <div className="flex flex-col items-center gap-6">
+      {/* Illustrated Scene Prompt */}
+      <div className="flex items-center gap-4 px-5 py-4 rounded-2xl bg-[#F4F8F6] border border-[#D8E6DF]">
+        <div className="flex items-center gap-2">
+          {question.visualIds.map((vid) => (
+            <VisualToken
+              key={vid}
+              visualId={vid}
+              colorHex={question.colorHex}
+              size="small"
+              className="!w-14 !h-14"
+            />
+          ))}
+        </div>
+        <div className="text-left">
+          <div className="text-xs font-semibold text-[#3E635B] uppercase tracking-wide">
+            Build this sentence
+          </div>
+          <div className="font-display text-xl md:text-2xl font-bold text-[#16302B] ltr-strict">
+            {solved ? question.speechText : 'Tap words in order'}
+          </div>
+        </div>
+      </div>
+
+      {/* Sentence Word Slots (strictly LTR) */}
+      <div
+        className="ltr-strict flex items-center justify-center gap-2.5 sm:gap-3 flex-wrap w-full"
+        aria-label="Sentence word slots"
+      >
+        {enteredWords.map((word, idx) => {
+          const isWrong = wrongSlots.includes(idx);
+
+          return (
+            <button
+              key={idx}
+              type="button"
+              disabled={solved || word === null}
+              onClick={() => onClearSlot(idx)}
+              aria-label={`Word slot ${idx + 1}: ${word ?? 'empty'}`}
+              className={`min-w-[84px] sm:min-w-[104px] h-14 sm:h-16 px-4 rounded-2xl border-2 font-display text-xl sm:text-2xl font-bold flex items-center justify-center transition-all duration-150 ${
+                solved
+                  ? 'bg-emerald-50 border-[#10B981] text-[#065F46]'
+                  : isWrong
+                    ? 'bg-amber-50 border-amber-400 text-amber-900 animate-gentle-nudge cursor-pointer'
+                    : word
+                      ? 'bg-white border-[#0D9488] text-[#16302B] shadow-xs cursor-pointer hover:bg-rose-50'
+                      : 'bg-[#F8FAF9] border-dashed border-[#A7C7BC] text-slate-400'
+              }`}
+            >
+              {word ?? `${idx + 1}`}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Clickable Word Tile Bank (strictly LTR) */}
+      <div className="flex flex-col items-center gap-3 w-full">
+        <div
+          className="ltr-strict flex items-center justify-center gap-2.5 sm:gap-3 flex-wrap"
+          aria-label="Available word tiles"
+        >
+          {question.wordBank.map((word, idx) => {
+            const isUsed = usedBankIndices.includes(idx);
+            return (
+              <button
+                key={`${word}-${idx}`}
+                type="button"
+                disabled={solved || isUsed}
+                onClick={() => onTileTap(idx, word)}
+                aria-label={`Word tile ${word}`}
+                className={`min-h-[52px] px-5 py-2.5 rounded-2xl border-2 font-display text-xl sm:text-2xl font-bold transition-all duration-150 ${
+                  isUsed
+                    ? 'bg-slate-100 border-slate-200 text-slate-300 scale-95 cursor-default'
+                    : 'bg-white hover:bg-[#F0F7F4] border-[#D8E6DF] hover:border-[#0D9488] text-[#16302B] shadow-xs cursor-pointer active:scale-95'
+                }`}
+              >
+                {word}
+              </button>
+            );
+          })}
+        </div>
+
+        {!solved && (
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onUndo}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer"
+            >
+              <Delete className="w-4 h-4" />
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              onClick={onReset}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Clear</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+

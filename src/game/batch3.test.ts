@@ -10,10 +10,15 @@ import { buildFlashcardDeck } from './flashcards';
 import { givePetTreat, isFreeDailyTreatReady, playWithPet } from './pet';
 
 test('storybooks catalog and sentence tokenizer work cleanly', () => {
-  assert.equal(STORYBOOKS_DATA.length, 3);
+  assert.equal(STORYBOOKS_DATA.length, 9);
+  const threeQuizIds = new Set([
+    'sunny-garden-helpers',
+    'the-sweet-bakery',
+    'cozy-bedtime-stars',
+  ]);
   for (const book of STORYBOOKS_DATA) {
     assert.equal(book.pages.length, 4);
-    assert.equal(book.quiz.length, 2);
+    assert.equal(book.quiz.length, threeQuizIds.has(book.id) ? 3 : 2);
     for (const q of book.quiz) {
       assert.ok(q.options.some((o) => o.id === q.correctOptionId));
     }
@@ -40,6 +45,14 @@ test('applyStoryCompletionToProgress awards stars, words, and Story Explorer bad
   ]);
   assert.equal(res.nextProgress.stories.totalStoriesRead, 1);
   assert.ok(res.newlyUnlockedBadges.includes('story-explorer'));
+
+  const garden = applyStoryCompletionToProgress(
+    res.nextProgress,
+    'sunny-garden-helpers',
+    ['flowers', 'bug', 'apples', 'smile']
+  );
+  assert.equal(garden.starsAwarded, 3);
+  assert.equal(garden.nextProgress.totalStars, 5);
 });
 
 test('pet care supports daily free berry, paid treats, play actions, and trick unlocks', () => {

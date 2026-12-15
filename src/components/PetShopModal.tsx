@@ -13,11 +13,13 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_PET_CARE,
+  PET_MOOD_META,
   PET_SHOP_ITEMS,
   PET_SPECIES_META,
   PET_TREATS,
   PET_TRICKS,
   buyOrEquipPetItem,
+  getPetMood,
   getPetStageInfo,
   givePetTreat,
   isFreeDailyTreatReady,
@@ -39,7 +41,7 @@ import {
   PetTrickId,
   ProgressState,
 } from '../types/game';
-import { playSfx, speakEnglish } from '../utils/audio';
+import { playPetSound, playSfx, speakEnglish } from '../utils/audio';
 import { PetAvatar } from './PetAvatar';
 import { TreehouseRoomStage } from './TreehouseRoomStage';
 
@@ -71,10 +73,13 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [activeTrick, setActiveTrick] = useState<PetTrickId | null>(null);
   const [lastTappedRoomItemId, setLastTappedRoomItemId] = useState<string | null>(null);
+  const [roomPetBurstCount, setRoomPetBurstCount] = useState(0);
   const trickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stageInfo = getPetStageInfo(progress.totalStars);
   const care = progress.pet.care ?? DEFAULT_PET_CARE;
+  const mood = getPetMood(care.happiness);
+  const moodMeta = PET_MOOD_META[mood];
   const room = progress.pet.room ?? DEFAULT_PET_ROOM;
   const totalCareActions = care.treatsGiven + care.playCount;
   const freeBerryReady = isFreeDailyTreatReady(care);
@@ -233,7 +238,8 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
 
   const handleTapPetInRoom = () => {
     const trick = care.unlockedTricks[care.unlockedTricks.length - 1] ?? 'wave';
-    playSfx('streak', sfxEnabled);
+    playPetSound(progress.pet.species, stageInfo.stage, sfxEnabled);
+    setRoomPetBurstCount((c) => c + 1);
     triggerTrickAnimation(trick);
     const trickName = PET_TRICKS.find((t) => t.id === trick)?.name ?? 'Wave Hello';
     setNotice(`Your pet did ${trickName} in their cozy room!`);
@@ -285,6 +291,8 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
               pet={progress.pet}
               totalStars={progress.totalStars}
               activeTrick={activeTrick}
+              sfxEnabled={sfxEnabled}
+              petBurstCount={roomPetBurstCount}
               lastTappedItemId={lastTappedRoomItemId}
               onTapRoomItem={handleTapRoomStageItem}
               onTapPet={handleTapPetInRoom}
@@ -297,6 +305,15 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
                 totalStars={progress.totalStars}
                 size="lg"
                 activeTrick={activeTrick}
+                interactive
+                sfxEnabled={sfxEnabled}
+                onPet={() =>
+                  setNotice(
+                    stageInfo.stage === 0
+                      ? 'The Mystery Egg wiggled warmly!'
+                      : `${PET_SPECIES_META[progress.pet.species].defaultName} loved your gentle pat!`
+                  )
+                }
                 className="!w-28 !h-28 sm:!w-32 sm:!h-32 !rounded-2xl"
               />
               <div className="flex-1 w-full flex flex-col gap-2 text-center sm:text-left">
@@ -324,12 +341,17 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
                   )}
                 </div>
 
-                {/* Happiness Meter */}
+                {/* Happiness & Mood Meter */}
                 <div className="bg-white rounded-xl border border-[#D8E6DF] px-3 py-2 flex flex-col gap-1">
-                  <div className="flex items-center justify-between text-xs font-bold">
+                  <div className="flex items-center justify-between text-xs font-bold gap-2">
                     <span className="inline-flex items-center gap-1 text-rose-600">
                       <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
-                      <span>Pet Happiness</span>
+                      <span>Mood: {moodMeta.label}</span>
+                      {showHebrewCues && (
+                        <span className="text-[11px] font-medium text-[#3E635B] rtl-cue">
+                          · {moodMeta.hebrewLabel}
+                        </span>
+                      )}
                     </span>
                     <span className="tabular-nums text-[#16302B]">
                       {care.happiness}%

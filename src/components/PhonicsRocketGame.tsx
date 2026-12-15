@@ -43,6 +43,211 @@ interface PhonicsRocketGameProps {
   onBackToArcade: () => void;
 }
 
+type LaunchPhase = 'idle' | 'countdown' | 'liftoff';
+
+interface SparkParticle {
+  x: number;
+  y: number;
+  prevX: number;
+  prevY: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+}
+
+const RocketSparkCanvas: React.FC<{
+  phase: LaunchPhase;
+  boostersDetached: boolean;
+}> = ({ phase, boostersDetached }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const particlesRef = useRef<SparkParticle[]>([]);
+  const phaseRef = useRef<LaunchPhase>(phase);
+  const detachedRef = useRef<boolean>(boostersDetached);
+  const liftoffStartRef = useRef<number>(0);
+
+  useEffect(() => {
+    const prev = phaseRef.current;
+    phaseRef.current = phase;
+    if (phase === 'liftoff' && prev !== 'liftoff') {
+      liftoffStartRef.current = performance.now();
+    }
+  }, [phase]);
+
+  useEffect(() => {
+    detachedRef.current = boostersDetached;
+  }, [boostersDetached]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof window === 'undefined') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (phase === 'idle' && particlesRef.current.length === 0) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+
+    const syncSize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, canvas.clientWidth);
+      const h = Math.max(1, canvas.clientHeight);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w, h };
+    };
+
+    const spawn = (
+      x: number,
+      y: number,
+      vx: number,
+      vy: number,
+      size: number,
+      maxLife: number,
+      color: string
+    ) => {
+      particlesRef.current.push({
+        x,
+        y,
+        prevX: x,
+        prevY: y,
+        vx,
+        vy,
+        life: maxLife,
+        maxLife,
+        size,
+        color,
+      });
+    };
+
+    const tick = (now: number) => {
+      const { w, h } = syncSize();
+      ctx.clearRect(0, 0, w, h);
+
+      const currentPhase = phaseRef.current;
+      const centerX = w * 0.5;
+      const baseNozzleY = h * 0.77;
+
+      if (currentPhase === 'countdown') {
+        const colors = ['#FDE047', '#FBBF24', '#FB923C'];
+        for (let i = 0; i < 3; i++) {
+          const offset = i === 0 ? 0 : i === 1 ? -34 : 34;
+          const color = colors[Math.floor(Math.random() * colors.length)];
+          spawn(
+            centerX + offset + (Math.random() - 0.5) * 8,
+            baseNozzleY + (Math.random() - 0.5) * 4,
+            (Math.random() - 0.5) * 2.2,
+            0.8 + Math.random() * 1.8,
+            1.4 + Math.random() * 1.6,
+            18 + Math.random() * 14,
+            color
+          );
+        }
+      } else if (currentPhase === 'liftoff') {
+        const elapsed = Math.max(0, now - liftoffStartRef.current);
+        const climbProgress = Math.min(1, elapsed / 1180);
+        const liftPx =
+          climbProgress < 0.2
+            ? 0
+            : Math.pow((climbProgress - 0.2) / 0.8, 1.55) * (h * 0.96);
+        const nozzleY = Math.max(-20, baseNozzleY - liftPx);
+
+        const corePalette = detachedRef.current
+          ? ['#FFFFFF', '#FEF08A', '#FDE047', '#BAE6FD']
+          : ['#FEF08A', '#FDE047', '#F97316', '#FFFFFF'];
+
+        // Dense golden spark jet from main upper-stage nozzle
+        const count = detachedRef.current ? 8 : 6;
+        for (let i = 0; i < count; i++) {
+          const color = corePalette[Math.floor(Math.random() * corePalette.length)];
+          spawn(
+            centerX + (Math.random() - 0.5) * 12,
+            nozzleY + Math.random() * 6,
+            (Math.random() - 0.5) * 3.8,
+            3.2 + Math.random() * 4.2,
+            1.8 + Math.random() * 2.1,
+            20 + Math.random() * 18,
+            color
+          );
+        }
+
+        // Side booster nozzles emit sparks before mid-flight separation
+        if (!detachedRef.current && elapsed < 520) {
+          for (const side of [-34, 34]) {
+            for (let i = 0; i < 3; i++) {
+              spawn(
+                centerX + side + (Math.random() - 0.5) * 6,
+                nozzleY + Math.random() * 5,
+                (side < 0 ? -0.6 : 0.6) + (Math.random() - 0.5) * 1.8,
+                2.5 + Math.random() * 3.2,
+                1.5 + Math.random() * 1.6,
+                16 + Math.random() * 14,
+                Math.random() > 0.35 ? '#FDE047' : '#FB923C'
+              );
+            }
+          }
+        }
+      }
+
+      // Draw & integrate glowing spark trails
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      const nextParticles: SparkParticle[] = [];
+
+      for (const p of particlesRef.current) {
+        p.prevX = p.x;
+        p.prevY = p.y;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.14; // gravity + downward exhaust momentum
+        p.vx *= 0.98;
+        p.life -= 1;
+
+        if (p.life > 0 && p.y < h + 20) {
+          const alpha = Math.max(0, p.life / p.maxLife);
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = p.size;
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = p.color;
+          ctx.beginPath();
+          ctx.moveTo(p.prevX, p.prevY);
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+          nextParticles.push(p);
+        }
+      }
+
+      ctx.restore();
+      particlesRef.current = nextParticles;
+
+      if (phaseRef.current !== 'idle' || particlesRef.current.length > 0) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [phase]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="absolute inset-0 w-full h-full pointer-events-none z-20"
+    />
+  );
+};
+
 const SLOT_LABELS = ['Start', 'Vowel', 'End'] as const;
 
 export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
@@ -69,7 +274,9 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [mistakes, setMistakes] = useState(0);
-  const [isLaunching, setIsLaunching] = useState(false);
+  const [guidedLaunchPhase, setGuidedLaunchPhase] = useState<LaunchPhase>('idle');
+  const [countdownNum, setCountdownNum] = useState<3 | 2 | 1 | null>(null);
+  const [boostersDetached, setBoostersDetached] = useState(false);
   const [summary, setSummary] = useState<{
     earnedStars: number;
     bonusStars: number;
@@ -77,8 +284,11 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
 
   // Free Blend Lab state
   const [labSlots, setLabSlots] = useState<[string, string, string]>(['c', 'a', 't']);
-  const [labLaunching, setLabLaunching] = useState(false);
+  const [labLaunchPhase, setLabLaunchPhase] = useState<LaunchPhase>('idle');
   const [labFeedback, setLabFeedback] = useState<string | null>(null);
+
+  const isLaunching = guidedLaunchPhase !== 'idle';
+  const labLaunching = labLaunchPhase !== 'idle';
 
   const timersRef = useRef<number[]>([]);
   const blendedWordsRef = useRef<Set<string>>(new Set());
@@ -141,7 +351,10 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
     setCombo(0);
     setMaxCombo(0);
     setMistakes(0);
-    setIsLaunching(false);
+    setGuidedLaunchPhase('idle');
+    setLabLaunchPhase('idle');
+    setCountdownNum(null);
+    setBoostersDetached(false);
     setSummary(null);
     blendedWordsRef.current = new Set();
     masteredLettersRef.current = new Set();
@@ -193,15 +406,18 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
     if (!evalRes.isComplete) return;
 
     if (evalRes.isCorrect) {
-      setIsLaunching(true);
+      clearTimers();
+      setGuidedLaunchPhase('countdown');
+      setCountdownNum(3);
+      setBoostersDetached(false);
       setWrongSlotIndices([]);
       const nextCombo = combo + 1;
       const nextMaxCombo = Math.max(maxCombo, nextCombo);
       setCombo(nextCombo);
       setMaxCombo(nextMaxCombo);
-      setFeedback(`Blast off! ${currentQuestion.wordDef.phonemeCue} → ${currentQuestion.wordDef.word}!`);
+      setFeedback(`Ignition sequence! ${currentQuestion.wordDef.phonemeCue} → ${currentQuestion.wordDef.word}!`);
 
-      playSfx(nextCombo >= 3 ? 'streak' : 'celebrate', settings.sfxEnabled);
+      playSfx('countdown', settings.sfxEnabled);
       speakEnglish(
         `${currentQuestion.wordDef.letters.join(', ')}! ${currentQuestion.wordDef.word}!`,
         {
@@ -217,11 +433,38 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
       );
       onWordBlended(currentQuestion.wordDef.word);
 
+      // Quick 3 -> 2 -> 1 countdown ticks (250ms per beat)
+      scheduleTimer(() => {
+        setCountdownNum(2);
+        playSfx('countdown', settings.sfxEnabled);
+      }, 250);
+      scheduleTimer(() => {
+        setCountdownNum(1);
+        playSfx('countdown', settings.sfxEnabled);
+      }, 500);
+
+      // Liftoff at 750ms
+      scheduleTimer(() => {
+        setCountdownNum(null);
+        setGuidedLaunchPhase('liftoff');
+        setFeedback(`Blast off! ${currentQuestion.wordDef.phonemeCue} → ${currentQuestion.wordDef.word}!`);
+        playSfx('rocket', settings.sfxEnabled);
+        playSfx(nextCombo >= 3 ? 'streak' : 'celebrate', settings.sfxEnabled);
+      }, 750);
+
+      // Mid-flight twin side booster separation + upper-stage plasma ignite at 1280ms
+      scheduleTimer(() => {
+        setBoostersDetached(true);
+        playSfx('stage', settings.sfxEnabled);
+      }, 1280);
+
       if (stepIdx + 1 >= questions.length) {
         const finalResult = calculateRocketRoundResult(mistakes, nextMaxCombo);
         scheduleTimer(() => {
           playSfx('fanfare', settings.sfxEnabled);
-          setIsLaunching(false);
+          setGuidedLaunchPhase('idle');
+          setBoostersDetached(false);
+          setCountdownNum(null);
           setSummary(finalResult);
           onCompleteRound({
             earnedStars: finalResult.earnedStars,
@@ -230,7 +473,7 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
             masteredWords: Array.from(blendedWordsRef.current),
             masteredLetters: Array.from(masteredLettersRef.current),
           });
-        }, 950);
+        }, 2160);
       } else {
         scheduleTimer(() => {
           setStepIdx((i) => i + 1);
@@ -238,8 +481,10 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
           setWrongSlotIndices([]);
           setShowPhonemeHint(false);
           setFeedback(null);
-          setIsLaunching(false);
-        }, 1050);
+          setGuidedLaunchPhase('idle');
+          setBoostersDetached(false);
+          setCountdownNum(null);
+        }, 2180);
       }
     } else {
       playSfx('hint', settings.sfxEnabled);
@@ -251,6 +496,7 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
   };
 
   const handleLabPick = (slotIndex: 0 | 1 | 2, letter: string) => {
+    if (labLaunching) return;
     playSfx('tile', settings.sfxEnabled);
     speakLetterTile(letter);
     const next: [string, string, string] = [...labSlots] as [string, string, string];
@@ -260,16 +506,44 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
   };
 
   const handleLabBlend = () => {
+    if (labLaunching) return;
     const res = lookupLabCvcWord(labSlots);
     if (res.isValidWord) {
-      playSfx('celebrate', settings.sfxEnabled);
-      setLabLaunching(true);
-      setLabFeedback(`Awesome blend! ${labSlots.join(' · ')} makes "${res.word}"!`);
+      clearTimers();
+      setLabLaunchPhase('countdown');
+      setCountdownNum(3);
+      setBoostersDetached(false);
+      setLabFeedback(`Countdown ready... ${labSlots.join(' · ')} makes "${res.word}"!`);
+      playSfx('countdown', settings.sfxEnabled);
       speakEnglish(`${labSlots.join(', ')}! ${res.word}!`, {
         enabled: settings.speechEnabled,
         accent: settings.accent,
       });
-      scheduleTimer(() => setLabLaunching(false), 850);
+
+      scheduleTimer(() => {
+        setCountdownNum(2);
+        playSfx('countdown', settings.sfxEnabled);
+      }, 250);
+      scheduleTimer(() => {
+        setCountdownNum(1);
+        playSfx('countdown', settings.sfxEnabled);
+      }, 500);
+      scheduleTimer(() => {
+        setCountdownNum(null);
+        setLabLaunchPhase('liftoff');
+        setLabFeedback(`Awesome blast off! ${labSlots.join(' · ')} makes "${res.word}"!`);
+        playSfx('rocket', settings.sfxEnabled);
+        playSfx('celebrate', settings.sfxEnabled);
+      }, 750);
+      scheduleTimer(() => {
+        setBoostersDetached(true);
+        playSfx('stage', settings.sfxEnabled);
+      }, 1280);
+      scheduleTimer(() => {
+        setLabLaunchPhase('idle');
+        setBoostersDetached(false);
+        setCountdownNum(null);
+      }, 2160);
     } else {
       playSfx('hint', settings.sfxEnabled);
       setLabFeedback(`"${res.word}" is a silly word! Try swapping one letter to make a real word.`);
@@ -285,7 +559,11 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
     mode === 'guided'
       ? guidedSlots.map((s) => s?.letter ?? null)
       : labSlots;
-  const activeLaunching = mode === 'guided' ? isLaunching : labLaunching;
+  const activeLaunchPhase: LaunchPhase =
+    mode === 'guided' ? guidedLaunchPhase : labLaunchPhase;
+  const activeLaunching = activeLaunchPhase === 'liftoff';
+  const isRumbling =
+    activeLaunchPhase === 'countdown' || (activeLaunching && !boostersDetached);
   const guidedAllFilled = guidedSlots.every((s) => s !== null);
   const labResult = lookupLabCvcWord(labSlots);
 
@@ -388,6 +666,11 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
               role="tab"
               aria-selected={mode === 'guided'}
               onClick={() => {
+                clearTimers();
+                setGuidedLaunchPhase('idle');
+                setLabLaunchPhase('idle');
+                setCountdownNum(null);
+                setBoostersDetached(false);
                 playSfx('tap', settings.sfxEnabled);
                 setMode('guided');
               }}
@@ -404,6 +687,11 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
               role="tab"
               aria-selected={mode === 'lab'}
               onClick={() => {
+                clearTimers();
+                setGuidedLaunchPhase('idle');
+                setLabLaunchPhase('idle');
+                setCountdownNum(null);
+                setBoostersDetached(false);
                 playSfx('tap', settings.sfxEnabled);
                 setMode('lab');
               }}
@@ -479,90 +767,350 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
               </div>
             )}
 
-            {/* SVG Rocket Launchpad */}
-            <div className="relative rounded-2xl bg-gradient-to-b from-[#0F172A] via-[#1E293B] to-[#0D9488]/30 border border-[#1E293B] p-4 flex flex-col items-center justify-center min-h-[250px] overflow-hidden">
+            {/* Realistic Multi-Stage Rocket Launchpad */}
+            <div
+              data-launch-phase={activeLaunchPhase}
+              data-boosters-detached={boostersDetached ? 'true' : 'false'}
+              className={`relative rounded-2xl bg-gradient-to-b from-[#090F24] via-[#172554] to-[#0F766E]/40 border border-[#1E293B] p-4 flex flex-col items-center justify-end min-h-[268px] overflow-hidden ${
+                isRumbling ? 'animate-launchpad-rumble' : ''
+              }`}
+            >
+              {/* Launch Telemetry Readout (Unboxed) */}
+              <div className="absolute top-3 left-3.5 z-30 flex items-center gap-2 text-[11px] font-mono font-bold tracking-wider uppercase tabular-nums text-sky-200/90 pointer-events-none">
+                <span>
+                  {activeLaunchPhase === 'countdown'
+                    ? `T-${countdownNum ?? 1} · IGNITION`
+                    : activeLaunching
+                      ? boostersDetached
+                        ? 'STAGE 2 · PLASMA BOOST'
+                        : 'STAGE 1 · LIFTOFF'
+                      : 'PAD READY'}
+                </span>
+              </div>
+
+              {/* Big Centered Countdown Overlay */}
+              {activeLaunchPhase === 'countdown' && countdownNum !== null && (
+                <div
+                  key={countdownNum}
+                  className="absolute top-8 right-6 z-30 font-display text-5xl font-bold text-amber-300 drop-shadow-[0_2px_10px_rgba(251,191,36,0.75)] tabular-nums pointer-events-none animate-countdown-pop"
+                >
+                  {countdownNum}
+                </div>
+              )}
+
+              {/* Rushing Starfield Sky Backdrop */}
+              <svg
+                viewBox="0 0 260 220"
+                className={`absolute inset-0 w-full h-full pointer-events-none select-none ${
+                  activeLaunching ? 'animate-rocket-stars' : ''
+                }`}
+                aria-hidden="true"
+              >
+                <circle cx="32" cy="28" r="1.8" fill="#FDE047" opacity="0.9" />
+                <circle cx="222" cy="36" r="2.2" fill="#FDE047" opacity="0.85" />
+                <circle cx="58" cy="76" r="1.4" fill="#BAE6FD" opacity="0.8" />
+                <circle cx="204" cy="92" r="1.9" fill="#BAE6FD" opacity="0.85" />
+                <circle cx="152" cy="24" r="1.3" fill="#FFFFFF" opacity="0.7" />
+                <circle cx="88" cy="48" r="1.6" fill="#FDE68A" opacity="0.75" />
+                <circle cx="236" cy="128" r="1.5" fill="#FFFFFF" opacity="0.6" />
+                {activeLaunching && (
+                  <g opacity="0.6">
+                    <line x1="32" y1="28" x2="32" y2="56" stroke="#FDE047" strokeWidth="1.6" strokeLinecap="round" />
+                    <line x1="222" y1="36" x2="222" y2="68" stroke="#FDE047" strokeWidth="1.6" strokeLinecap="round" />
+                    <line x1="58" y1="76" x2="58" y2="106" stroke="#BAE6FD" strokeWidth="1.4" strokeLinecap="round" />
+                    <line x1="204" y1="92" x2="204" y2="122" stroke="#BAE6FD" strokeWidth="1.5" strokeLinecap="round" />
+                  </g>
+                )}
+              </svg>
+
+              {/* Launch Gantry Tower & Retracting Clamp Arm (Stationary on Pad) */}
+              <svg
+                viewBox="0 0 240 220"
+                className="absolute inset-0 w-full h-full pointer-events-none select-none"
+                aria-hidden="true"
+              >
+                {/* Steel Gantry Lattice Tower */}
+                <g opacity="0.88">
+                  <rect x="26" y="64" width="6" height="132" rx="2" fill="#475569" />
+                  <rect x="44" y="64" width="6" height="132" rx="2" fill="#334155" />
+                  <path
+                    d="M29 78 L47 96 M47 78 L29 96 M29 104 L47 122 M47 104 L29 122 M29 130 L47 148 M47 130 L29 148 M29 156 L47 174 M47 156 L29 174"
+                    stroke="#64748B"
+                    strokeWidth="2"
+                  />
+                  <rect x="20" y="192" width="38" height="8" rx="3" fill="#1E293B" />
+                </g>
+
+                {/* Hinged Umbilical Clamp Arm */}
+                <g className={activeLaunching ? 'animate-rocket-gantry' : ''}>
+                  <rect x="46" y="96" width="34" height="6" rx="3" fill="#94A3B8" />
+                  <circle cx="48" cy="99" r="4" fill="#F59E0B" />
+                </g>
+
+                {/* Launchpad Flame Trench & Heat Glow */}
+                <ellipse
+                  cx="120"
+                  cy="198"
+                  rx="68"
+                  ry="11"
+                  fill={
+                    activeLaunching
+                      ? '#F97316'
+                      : activeLaunchPhase === 'countdown'
+                        ? '#FBBF24'
+                        : '#38BDF8'
+                  }
+                  opacity={
+                    activeLaunching
+                      ? '0.68'
+                      : activeLaunchPhase === 'countdown'
+                        ? '0.42'
+                        : '0.16'
+                  }
+                  className={activeLaunching ? 'animate-rocket-pad-glow' : ''}
+                />
+                <rect x="60" y="196" width="120" height="10" rx="4" fill="#334155" stroke="#64748B" strokeWidth="1.5" />
+              </svg>
+
+              {/* Volumetric Exhaust Smoke Clouds During Countdown & Liftoff */}
+              {(activeLaunchPhase === 'countdown' || activeLaunching) && (
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 w-56 h-20 pointer-events-none z-10">
+                  <svg viewBox="0 0 220 80" className="w-full h-full overflow-visible" aria-hidden="true">
+                    <g className={activeLaunching ? 'animate-rocket-smoke-l' : 'opacity-60'}>
+                      <circle cx="102" cy="58" r="14" fill="#F8FAFC" opacity="0.92" />
+                      <circle cx="86" cy="60" r="11" fill="#E2E8F0" opacity="0.88" />
+                      <circle cx="94" cy="50" r="9" fill="#FDE68A" opacity="0.72" />
+                    </g>
+                    <g className={activeLaunching ? 'animate-rocket-smoke-r' : 'opacity-60'}>
+                      <circle cx="118" cy="58" r="14" fill="#F8FAFC" opacity="0.92" />
+                      <circle cx="134" cy="60" r="11" fill="#E2E8F0" opacity="0.88" />
+                      <circle cx="126" cy="50" r="9" fill="#FDE68A" opacity="0.72" />
+                    </g>
+                  </svg>
+                </div>
+              )}
+
+              {/* 60fps Dynamic Particle Spark Trails */}
+              <RocketSparkCanvas
+                phase={activeLaunchPhase}
+                boostersDetached={boostersDetached}
+              />
+
+              {/* Multi-Stage Rocket Body Container */}
               <div
-                className={`w-full max-w-[230px] flex flex-col items-center ${
+                className={`relative z-10 w-full max-w-[230px] flex flex-col items-center ${
                   activeLaunching ? 'animate-rocket-blast' : ''
                 }`}
               >
                 <svg
-                  viewBox="0 0 220 220"
-                  className="w-48 h-48 select-none"
+                  viewBox="0 0 220 230"
+                  className="w-48 h-48 select-none overflow-visible"
                   aria-hidden="true"
                 >
-                  {/* Twinkling Night Stars */}
-                  <circle cx="28" cy="34" r="2.2" fill="#FDE047" />
-                  <circle cx="192" cy="42" r="2.6" fill="#FDE047" />
-                  <circle cx="44" cy="96" r="1.8" fill="#BAE6FD" />
-                  <circle cx="176" cy="116" r="2" fill="#BAE6FD" />
+                  <defs>
+                    <linearGradient id="rocketHullGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#E2E8F0" />
+                      <stop offset="40%" stopColor="#FFFFFF" />
+                      <stop offset="85%" stopColor="#CBD5E1" />
+                      <stop offset="100%" stopColor="#94A3B8" />
+                    </linearGradient>
+                    <linearGradient id="rocketNoseGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#F59E0B" />
+                      <stop offset="50%" stopColor="#FBBF24" />
+                      <stop offset="100%" stopColor="#D97706" />
+                    </linearGradient>
+                    <linearGradient id="boosterGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#CBD5E1" />
+                      <stop offset="45%" stopColor="#F8FAFC" />
+                      <stop offset="100%" stopColor="#94A3B8" />
+                    </linearGradient>
+                    <filter id="plasmaGlow" x="-45%" y="-25%" width="190%" height="180%">
+                      <feGaussianBlur stdDeviation="4" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
 
-                  {/* Left & Right Fins */}
+                  {/* Twin Strap-On Side Boosters (Detach Mid-Flight!) */}
+                  <g className={activeLaunching ? 'animate-booster-left' : ''}>
+                    {/* Connector Struts */}
+                    <rect x="66" y="102" width="10" height="4" rx="1.5" fill="#64748B" />
+                    <rect x="66" y="144" width="10" height="4" rx="1.5" fill="#64748B" />
+                    {/* Left Booster Cone + Cylinder + Nozzle */}
+                    <path d="M58 84 L67 100 L49 100 Z" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="1.5" strokeLinejoin="round" />
+                    <rect x="49" y="100" width="18" height="58" rx="4" fill="url(#boosterGrad)" stroke="#64748B" strokeWidth="1.8" />
+                    <rect x="50" y="144" width="16" height="5" fill="#E11D48" />
+                    <path d="M51 158 L65 158 L63 168 L53 168 Z" fill="#334155" />
+                    {(activeLaunchPhase === 'countdown' || activeLaunching) && (
+                      <g filter="url(#plasmaGlow)" className="animate-rocket-flame">
+                        <path
+                          d={
+                            activeLaunching
+                              ? 'M52 168 Q58 206 64 168 Z'
+                              : 'M54 168 Q58 186 62 168 Z'
+                          }
+                          fill="#F97316"
+                        />
+                        <path
+                          d={
+                            activeLaunching
+                              ? 'M55 168 Q58 192 61 168 Z'
+                              : 'M56 168 Q58 180 60 168 Z'
+                          }
+                          fill="#FEF08A"
+                        />
+                      </g>
+                    )}
+                  </g>
+
+                  <g className={activeLaunching ? 'animate-booster-right' : ''}>
+                    {/* Connector Struts */}
+                    <rect x="144" y="102" width="10" height="4" rx="1.5" fill="#64748B" />
+                    <rect x="144" y="144" width="10" height="4" rx="1.5" fill="#64748B" />
+                    {/* Right Booster Cone + Cylinder + Nozzle */}
+                    <path d="M162 84 L171 100 L153 100 Z" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="1.5" strokeLinejoin="round" />
+                    <rect x="153" y="100" width="18" height="58" rx="4" fill="url(#boosterGrad)" stroke="#64748B" strokeWidth="1.8" />
+                    <rect x="154" y="144" width="16" height="5" fill="#E11D48" />
+                    <path d="M155 158 L169 158 L167 168 L157 168 Z" fill="#334155" />
+                    {(activeLaunchPhase === 'countdown' || activeLaunching) && (
+                      <g filter="url(#plasmaGlow)" className="animate-rocket-flame">
+                        <path
+                          d={
+                            activeLaunching
+                              ? 'M156 168 Q162 206 168 168 Z'
+                              : 'M158 168 Q162 186 166 168 Z'
+                          }
+                          fill="#F97316"
+                        />
+                        <path
+                          d={
+                            activeLaunching
+                              ? 'M159 168 Q162 192 165 168 Z'
+                              : 'M160 168 Q162 180 164 168 Z'
+                          }
+                          fill="#FEF08A"
+                        />
+                      </g>
+                    )}
+                  </g>
+
+                  {/* Left & Right Core Stabilizer Fins */}
                   <path
-                    d="M72 132 L44 168 L74 162 Z"
+                    d="M74 128 L56 168 L76 164 Z"
                     fill="#E11D48"
                     stroke="#FFFFFF"
-                    strokeWidth="2.5"
+                    strokeWidth="2"
                     strokeLinejoin="round"
                   />
                   <path
-                    d="M148 132 L176 168 L146 162 Z"
-                    fill="#E11D48"
+                    d="M146 128 L164 168 L144 164 Z"
+                    fill="#BE123C"
                     stroke="#FFFFFF"
-                    strokeWidth="2.5"
+                    strokeWidth="2"
                     strokeLinejoin="round"
                   />
+                  <rect x="107" y="138" width="6" height="30" rx="3" fill="#E11D48" />
 
-                  {/* Nose Cone */}
+                  {/* Shaded Core Nose Cone */}
                   <path
-                    d="M110 14 L144 56 L76 56 Z"
-                    fill="#F59E0B"
+                    d="M110 12 C126 28, 140 44, 146 56 L74 56 C80 44, 94 28, 110 12 Z"
+                    fill="url(#rocketNoseGrad)"
                     stroke="#FFFFFF"
-                    strokeWidth="2.5"
+                    strokeWidth="2"
                     strokeLinejoin="round"
                   />
 
-                  {/* Rocket Body */}
+                  {/* Metallic Rocket Fuselage */}
                   <rect
                     x="74"
                     y="54"
                     width="72"
                     height="112"
                     rx="14"
-                    fill="#F8FAFC"
-                    stroke="#CBD5E1"
-                    strokeWidth="3"
+                    fill="url(#rocketHullGrad)"
+                    stroke="#94A3B8"
+                    strokeWidth="2.5"
                   />
+                  <rect x="75" y="152" width="70" height="7" fill="#E11D48" opacity="0.9" />
 
-                  {/* Thruster Nozzle */}
+                  {/* Core Thruster Nozzle Bell */}
                   <path
-                    d="M90 166 L130 166 L124 180 L96 180 Z"
-                    fill="#475569"
-                    stroke="#CBD5E1"
+                    d="M88 166 L132 166 L126 182 L94 182 Z"
+                    fill="#334155"
+                    stroke="#94A3B8"
                     strokeWidth="2"
                   />
+                  <ellipse
+                    cx="110"
+                    cy="182"
+                    rx="14"
+                    ry="3"
+                    fill={boostersDetached ? '#7DD3FC' : '#F97316'}
+                    opacity={activeLaunching || activeLaunchPhase === 'countdown' ? '0.95' : '0.45'}
+                  />
 
-                  {/* Thruster Flame */}
-                  <path
-                    d={
+                  {/* Layered Glowing Plasma Exhaust Plume */}
+                  <g
+                    filter={activeLaunching || activeLaunchPhase === 'countdown' ? 'url(#plasmaGlow)' : undefined}
+                    className={
                       activeLaunching
-                        ? 'M96 180 Q110 218 124 180 Q110 202 96 180 Z'
-                        : 'M101 180 Q110 198 119 180 Z'
+                        ? 'animate-plasma-ignite'
+                        : activeLaunchPhase === 'countdown'
+                          ? 'animate-rocket-flame'
+                          : ''
                     }
-                    fill="#F97316"
-                  />
-                  <path
-                    d={
-                      activeLaunching
-                        ? 'M102 180 Q110 206 118 180 Z'
-                        : 'M105 180 Q110 190 115 180 Z'
-                    }
-                    fill="#FACC15"
-                  />
+                  >
+                    {/* Outer Plasma Aura */}
+                    <path
+                      d={
+                        activeLaunching
+                          ? boostersDetached
+                            ? 'M88 182 Q110 264 132 182 Q110 232 88 182 Z'
+                            : 'M92 182 Q110 246 128 182 Q110 218 92 182 Z'
+                          : activeLaunchPhase === 'countdown'
+                            ? 'M97 182 Q110 214 123 182 Z'
+                            : 'M101 182 Q110 198 119 182 Z'
+                      }
+                      fill={boostersDetached ? '#F59E0B' : '#EA580C'}
+                      opacity="0.92"
+                    />
+                    {/* Mid Plasma Cone */}
+                    <path
+                      d={
+                        activeLaunching
+                          ? boostersDetached
+                            ? 'M95 182 Q110 248 125 182 Z'
+                            : 'M97 182 Q110 232 123 182 Z'
+                          : activeLaunchPhase === 'countdown'
+                            ? 'M100 182 Q110 206 120 182 Z'
+                            : 'M103 182 Q110 194 117 182 Z'
+                      }
+                      fill={boostersDetached ? '#FDE047' : '#F97316'}
+                    />
+                    {/* Inner Supersonic Plasma Core (flares bright cyan-white after booster sep!) */}
+                    <path
+                      d={
+                        activeLaunching
+                          ? boostersDetached
+                            ? 'M101 182 Q110 230 119 182 Z'
+                            : 'M102 182 Q110 216 118 182 Z'
+                          : 'M106 182 Q110 192 114 182 Z'
+                      }
+                      fill={boostersDetached ? '#E0F2FE' : '#FEF08A'}
+                    />
+                    {activeLaunching && (
+                      <g>
+                        <ellipse cx="110" cy="198" rx="4" ry="7" fill="#FFFFFF" opacity="0.88" />
+                        <ellipse cx="110" cy="216" rx="2.8" ry="5" fill={boostersDetached ? '#7DD3FC' : '#FEF08A'} opacity="0.8" />
+                      </g>
+                    )}
+                  </g>
 
                   {/* 3 Letter Fuel Windows */}
                   {[0, 1, 2].map((idx) => {
-                    const y = 66 + idx * 32;
+                    const y = 64 + idx * 29;
                     const ch = activeSlots[idx];
                     const isWrong = mode === 'guided' && wrongSlotIndices.includes(idx);
                     return (
@@ -571,7 +1119,7 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
                           x="88"
                           y={y}
                           width="44"
-                          height="27"
+                          height="25"
                           rx="8"
                           fill={
                             isWrong
@@ -595,9 +1143,9 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
                         />
                         <text
                           x="110"
-                          y={y + 19}
+                          y={y + 18}
                           textAnchor="middle"
-                          fontSize="18"
+                          fontSize="17"
                           fontWeight="700"
                           fill="#16302B"
                           fontFamily="Fredoka, sans-serif"
@@ -609,7 +1157,6 @@ export const PhonicsRocketGame: React.FC<PhonicsRocketGameProps> = ({
                   })}
                 </svg>
               </div>
-              <div className="w-full h-2 rounded-full bg-emerald-400/30 mt-1" />
             </div>
 
             {/* Audio Helpers (Guided) */}

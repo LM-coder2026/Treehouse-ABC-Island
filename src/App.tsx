@@ -489,6 +489,8 @@ export default function App() {
       {screen === 'title' && (
         <TitleScreen
           totalStars={progress.totalStars}
+          pet={progress.pet}
+          sfxEnabled={settings.sfxEnabled}
           onStart={() => {
             playSfx('tap', settings.sfxEnabled);
             setScreen('map');

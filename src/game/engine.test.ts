@@ -7,6 +7,7 @@ import {
   applyRoundResultToProgress,
   calculateRoundStars,
   evaluateChoiceAnswer,
+  evaluateSentenceAttempt,
   evaluateSpellingAttempt,
   generateRoundQuestions,
   getFilteredLetters,
@@ -46,6 +47,7 @@ test('generates 6 valid questions for every station in easy and challenge mode',
     'vocabulary',
     'listening',
     'spelling',
+    'sentences',
     'mix',
   ];
 
@@ -64,7 +66,7 @@ test('generates 6 valid questions for every station in easy and challenge mode',
             `Correct option missing in ${q.id}`
           );
           assert.equal(evaluateChoiceAnswer(q, q.correctOptionId).isCorrect, true);
-        } else {
+        } else if (q.kind === 'spelling') {
           if (difficulty === 'easy') {
             assert.equal(q.prefilledIndices.length, 1);
           } else {
@@ -79,6 +81,15 @@ test('generates 6 valid questions for every station in easy and challenge mode',
             const foundIdx = bankCopy.indexOf(ch);
             assert.ok(foundIdx >= 0, `Missing letter ${ch} in bank for ${q.targetWord}`);
             bankCopy.splice(foundIdx, 1);
+          }
+        } else {
+          assert.equal(q.kind, 'sentence');
+          assert.ok(q.targetWords.length >= 3);
+          const expectedBankSize =
+            difficulty === 'challenge' ? q.targetWords.length + 1 : q.targetWords.length;
+          assert.equal(q.wordBank.length, expectedBankSize);
+          for (const word of q.targetWords) {
+            assert.ok(q.wordBank.includes(word), `Missing word ${word} in bank`);
           }
         }
       }
@@ -100,6 +111,26 @@ test('evaluateSpellingAttempt detects incomplete, wrong, and exact matches', () 
   });
 
   assert.deepEqual(evaluateSpellingAttempt('cat', ['C', 'A', 'T']), {
+    isComplete: true,
+    isCorrect: true,
+    wrongIndices: [],
+  });
+});
+
+test('evaluateSentenceAttempt detects incomplete, wrong order, and exact sentence order', () => {
+  assert.deepEqual(evaluateSentenceAttempt(['The', 'cat', 'can', 'jump'], ['The', null, 'can', 'jump']), {
+    isComplete: false,
+    isCorrect: false,
+    wrongIndices: [],
+  });
+
+  assert.deepEqual(evaluateSentenceAttempt(['The', 'cat', 'can', 'jump'], ['The', 'can', 'cat', 'jump']), {
+    isComplete: true,
+    isCorrect: false,
+    wrongIndices: [1, 2],
+  });
+
+  assert.deepEqual(evaluateSentenceAttempt(['The', 'cat', 'can', 'jump'], ['the', 'cat', 'can', 'jump']), {
     isComplete: true,
     isCorrect: true,
     wrongIndices: [],

@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_PROGRESS, DEFAULT_SETTINGS, generateClassroomRound } from './engine';
-import { buyOrEquipPetItem, getPetStageInfo, updatePetSpecies } from './pet';
+import {
+  PET_MOOD_META,
+  buyOrEquipPetItem,
+  getPetMood,
+  getPetStageInfo,
+  updatePetSpecies,
+} from './pet';
 
 test('pet evolves through 4 stages based on total stars', () => {
   assert.equal(getPetStageInfo(0).stage, 0);
@@ -40,5 +46,21 @@ test('generateClassroomRound creates 5 valid 4-option choice questions', () => {
     assert.equal(q.kind, 'choice');
     assert.equal(q.options.length, 4);
     assert.ok(q.options.some((o) => o.id === q.correctOptionId));
+  }
+});
+
+test('getPetMood maps happiness thresholds and PET_MOOD_META provides labels', () => {
+  assert.equal(getPetMood(100), 'excited');
+  assert.equal(getPetMood(80), 'excited');
+  assert.equal(getPetMood(79), 'happy');
+  assert.equal(getPetMood(45), 'happy');
+  assert.equal(getPetMood(44), 'sleepy');
+  assert.equal(getPetMood(0), 'sleepy');
+  assert.equal(getPetMood(undefined), 'happy');
+
+  for (const mood of ['excited', 'happy', 'sleepy'] as const) {
+    assert.ok(PET_MOOD_META[mood].label.length > 0);
+    assert.ok(PET_MOOD_META[mood].hebrewLabel.length > 0);
+    assert.ok(PET_MOOD_META[mood].hint.length > 0);
   }
 });

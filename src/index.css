@@ -75,59 +75,170 @@
   }
 }
 
-@keyframes pet-hop {
+@keyframes pet-rig-hop {
   0%,
   100% {
-    transform: translateY(0) scale(1);
+    transform: translateY(0) scale(1, 1);
   }
-  35% {
-    transform: translateY(-14px) scale(1.06, 0.96);
+  16% {
+    transform: translateY(3px) scale(1.08, 0.88);
   }
-  65% {
-    transform: translateY(-4px) scale(0.98, 1.03);
+  46% {
+    transform: translateY(-21px) scale(0.95, 1.07);
+  }
+  78% {
+    transform: translateY(2.5px) scale(1.06, 0.92);
   }
 }
 
-@keyframes pet-spin {
+@keyframes pet-shadow-hop {
+  0%,
+  100% {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+  16% {
+    transform: scale(1.08, 1.04);
+    opacity: 1;
+  }
+  46% {
+    transform: scale(0.52, 0.72);
+    opacity: 0.36;
+  }
+  78% {
+    transform: scale(1.06, 1.02);
+    opacity: 1;
+  }
+}
+
+@keyframes pet-rig-spin {
   0% {
-    transform: rotate(0deg) scale(1);
+    transform: translateY(0) scaleX(1);
+  }
+  24% {
+    transform: translateY(-5px) scaleX(0.12);
   }
   50% {
-    transform: rotate(180deg) scale(1.07);
+    transform: translateY(-7px) scaleX(-1);
+  }
+  76% {
+    transform: translateY(-4px) scaleX(0.12);
   }
   100% {
-    transform: rotate(360deg) scale(1);
+    transform: translateY(0) scaleX(1);
   }
 }
 
-@keyframes pet-wave {
+@keyframes pet-rig-wave {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-2px) rotate(-3deg);
+  }
+  65% {
+    transform: translateY(-1px) rotate(2deg);
+  }
+}
+
+@keyframes pet-head-wave {
   0%,
   100% {
     transform: rotate(0deg);
   }
   25% {
-    transform: rotate(-10deg) translateY(-3px);
+    transform: rotate(-7deg);
   }
-  50% {
-    transform: rotate(10deg) translateY(-4px);
-  }
-  75% {
-    transform: rotate(-7deg) translateY(-2px);
+  60% {
+    transform: rotate(6deg);
   }
 }
 
-@keyframes pet-twirl {
+@keyframes pet-limb-wave-right {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  20% {
+    transform: translate(2px, -8px) rotate(-34deg);
+  }
+  40% {
+    transform: translate(1px, -7px) rotate(8deg);
+  }
+  60% {
+    transform: translate(2px, -8px) rotate(-32deg);
+  }
+  80% {
+    transform: translate(1px, -6px) rotate(6deg);
+  }
+}
+
+@keyframes pet-rig-twirl {
   0% {
-    transform: translateY(0) rotate(0deg) scale(1);
+    transform: translateY(0) scaleX(1) scaleY(1);
   }
-  30% {
-    transform: translateY(-10px) rotate(120deg) scale(1.08);
+  15% {
+    transform: translateY(2px) scaleX(1.06) scaleY(0.92);
   }
-  70% {
-    transform: translateY(-12px) rotate(260deg) scale(1.08);
+  38% {
+    transform: translateY(-15px) scaleX(-1) scaleY(1.03);
+  }
+  64% {
+    transform: translateY(-17px) scaleX(1) scaleY(1.04);
+  }
+  84% {
+    transform: translateY(2px) scaleX(1.05) scaleY(0.94);
   }
   100% {
-    transform: translateY(0) rotate(360deg) scale(1);
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes pet-limb-flap-left {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25%,
+  75% {
+    transform: rotate(-24deg) translateY(-3px);
+  }
+  50% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes pet-limb-flap-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25%,
+  75% {
+    transform: rotate(24deg) translateY(-3px);
+  }
+  50% {
+    transform: rotate(-8deg);
+  }
+}
+
+@keyframes pet-twirl-sparkles {
+  0% {
+    transform: scale(0.55) rotate(0deg);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1.08) rotate(55deg);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1.02) rotate(135deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(0.7) rotate(180deg);
+    opacity: 0;
   }
 }
 
@@ -143,50 +254,624 @@
   animation: float-gentle 3.5s ease-in-out infinite;
 }
 
-.pet-trick-hop {
-  animation: pet-hop 650ms cubic-bezier(0.22, 1, 0.36, 1);
+.pet-rig-hop {
+  animation: pet-rig-hop 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-box: fill-box;
+  transform-origin: center bottom;
 }
 
-.pet-trick-spin {
-  animation: pet-spin 700ms cubic-bezier(0.22, 1, 0.36, 1);
+.pet-shadow-hop {
+  animation: pet-shadow-hop 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-box: fill-box;
+  transform-origin: center center;
 }
 
-.pet-trick-wave {
-  animation: pet-wave 650ms ease-in-out;
+.pet-rig-spin {
+  animation: pet-rig-spin 760ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-box: fill-box;
+  transform-origin: center center;
 }
 
-.pet-trick-twirl {
-  animation: pet-twirl 850ms cubic-bezier(0.22, 1, 0.36, 1);
+.pet-rig-wave {
+  animation: pet-rig-wave 720ms ease-in-out;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.pet-head-wave {
+  animation: pet-head-wave 720ms ease-in-out;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.pet-limb-wave-r {
+  animation: pet-limb-wave-right 720ms ease-in-out;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.pet-rig-twirl {
+  animation: pet-rig-twirl 860ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-box: fill-box;
+  transform-origin: center center;
+}
+
+.pet-limb-flap-l {
+  animation: pet-limb-flap-left 420ms ease-in-out 2;
+  transform-box: fill-box;
+  transform-origin: right center;
+}
+
+.pet-limb-flap-r {
+  animation: pet-limb-flap-right 420ms ease-in-out 2;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.pet-twirl-sparkles {
+  animation: pet-twirl-sparkles 860ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-box: fill-box;
+  transform-origin: center center;
 }
 
 @keyframes rocket-blast {
   0% {
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
   }
-  25% {
-    transform: translateY(4px) scale(1.02, 0.97);
+  8% {
+    transform: translate3d(-1.5px, 1.5px, 0) scale(1.01, 0.99);
+    opacity: 1;
   }
-  65% {
-    transform: translateY(-28px) scale(1.03);
+  16% {
+    transform: translate3d(1.5px, -4px, 0) scale(1, 1.01);
+    opacity: 1;
+  }
+  30% {
+    transform: translate3d(0, -28px, 0) scale(0.98, 1.03);
+    opacity: 1;
+  }
+  42% {
+    transform: translate3d(0, -44px, 0) scale(0.96, 1.04);
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(0, -56px, 0) scale(0.95, 1.05);
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(0, -250px, 0) scale(0.91, 1.08);
+    opacity: 0.92;
+  }
+  85% {
+    transform: translate3d(0, -295px, 0) scale(0.88, 1.08);
+    opacity: 0;
+  }
+  86% {
+    transform: translate3d(0, 18px, 0) scale(0.96);
+    opacity: 0;
   }
   100% {
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes rocket-flame-roar {
+  0%,
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
+  25% {
+    transform: scaleX(1.16) scaleY(1.22);
+  }
+  50% {
+    transform: scaleX(0.94) scaleY(1.08);
+  }
+  75% {
+    transform: scaleX(1.18) scaleY(1.26);
+  }
+}
+
+@keyframes rocket-smoke-left {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.35);
+    opacity: 0;
+  }
+  16% {
+    transform: translate3d(-14px, -4px, 0) scale(0.95);
+    opacity: 0.92;
+  }
+  55% {
+    transform: translate3d(-48px, -12px, 0) scale(1.45);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(-74px, -22px, 0) scale(1.85);
+    opacity: 0;
+  }
+}
+
+@keyframes rocket-smoke-right {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.35);
+    opacity: 0;
+  }
+  16% {
+    transform: translate3d(14px, -4px, 0) scale(0.95);
+    opacity: 0.92;
+  }
+  55% {
+    transform: translate3d(48px, -12px, 0) scale(1.45);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(74px, -22px, 0) scale(1.85);
+    opacity: 0;
+  }
+}
+
+@keyframes rocket-gantry-release {
+  0% {
+    transform: rotate(0deg);
+  }
+  18% {
+    transform: rotate(-38deg);
+  }
+  82% {
+    transform: rotate(-38deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes rocket-stars-rush {
+  0% {
+    transform: translateY(0);
+    opacity: 0.75;
+  }
+  30% {
+    transform: translateY(28px);
+    opacity: 1;
+  }
+  80% {
+    transform: translateY(115px);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 0.75;
+  }
+}
+
+@keyframes rocket-pad-glow {
+  0% {
+    opacity: 0.15;
+    transform: scaleX(0.8);
+  }
+  22% {
+    opacity: 0.95;
+    transform: scaleX(1.25);
+  }
+  65% {
+    opacity: 0.65;
+    transform: scaleX(1.1);
+  }
+  100% {
+    opacity: 0.15;
+    transform: scaleX(0.8);
   }
 }
 
 .animate-rocket-blast {
-  animation: rocket-blast 750ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: rocket-blast 1400ms cubic-bezier(0.45, 0, 0.25, 1) forwards;
+}
+
+.animate-rocket-flame {
+  animation: rocket-flame-roar 140ms ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center top;
+}
+
+.animate-rocket-smoke-l {
+  animation: rocket-smoke-left 1250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-rocket-smoke-r {
+  animation: rocket-smoke-right 1250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-rocket-gantry {
+  animation: rocket-gantry-release 1400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.animate-rocket-stars {
+  animation: rocket-stars-rush 1400ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-rocket-pad-glow {
+  animation: rocket-pad-glow 1400ms ease-out forwards;
+}
+
+@keyframes launchpad-rumble {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  15% {
+    transform: translate3d(-2.5px, 1.5px, 0);
+  }
+  30% {
+    transform: translate3d(2.5px, -1.5px, 0);
+  }
+  45% {
+    transform: translate3d(-2px, -1.5px, 0);
+  }
+  60% {
+    transform: translate3d(2.5px, 1.5px, 0);
+  }
+  75% {
+    transform: translate3d(-1.5px, 2px, 0);
+  }
+  90% {
+    transform: translate3d(1.5px, -1px, 0);
+  }
+}
+
+@keyframes countdown-pop {
+  0% {
+    transform: scale(0.65);
+    opacity: 0;
+  }
+  35% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.96;
+  }
+}
+
+@keyframes booster-detach-left {
+  0%,
+  36% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  48% {
+    transform: translate3d(-20px, 16px, 0) rotate(-14deg);
+    opacity: 1;
+  }
+  74% {
+    transform: translate3d(-48px, 76px, 0) rotate(-28deg);
+    opacity: 0.72;
+  }
+  92%,
+  100% {
+    transform: translate3d(-62px, 118px, 0) rotate(-38deg);
+    opacity: 0;
+  }
+}
+
+@keyframes booster-detach-right {
+  0%,
+  36% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  48% {
+    transform: translate3d(20px, 16px, 0) rotate(14deg);
+    opacity: 1;
+  }
+  74% {
+    transform: translate3d(48px, 76px, 0) rotate(28deg);
+    opacity: 0.72;
+  }
+  92%,
+  100% {
+    transform: translate3d(62px, 118px, 0) rotate(38deg);
+    opacity: 0;
+  }
+}
+
+@keyframes plasma-upper-ignite {
+  0%,
+  33% {
+    transform: scaleX(0.95) scaleY(0.92);
+    opacity: 0.85;
+  }
+  40% {
+    transform: scaleX(1.38) scaleY(1.42);
+    opacity: 1;
+  }
+  65% {
+    transform: scaleX(1.22) scaleY(1.28);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1.15) scaleY(1.22);
+    opacity: 0.95;
+  }
+}
+
+.animate-launchpad-rumble {
+  animation: launchpad-rumble 160ms linear infinite;
+}
+
+.animate-countdown-pop {
+  animation: countdown-pop 230ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-booster-left {
+  animation: booster-detach-left 1400ms cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+  transform-box: fill-box;
+  transform-origin: center center;
+}
+
+.animate-booster-right {
+  animation: booster-detach-right 1400ms cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+  transform-box: fill-box;
+  transform-origin: center center;
+}
+
+.animate-plasma-ignite {
+  animation: plasma-upper-ignite 1400ms ease-out forwards;
+  transform-box: fill-box;
+  transform-origin: center top;
+}
+
+@keyframes pet-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(-1px) scale(0.99, 1.032);
+  }
+}
+
+@keyframes pet-head-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  45% {
+    transform: translateY(-1.4px) rotate(1.3deg);
+  }
+  75% {
+    transform: translateY(-0.5px) rotate(-1deg);
+  }
+}
+
+@keyframes pet-blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.08);
+  }
+  97% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes pet-tail-wag {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes pet-wing-left {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-8deg) translateY(-1px);
+  }
+}
+
+@keyframes pet-wing-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(8deg) translateY(-1px);
+  }
+}
+
+@keyframes pet-ear-left {
+  0%,
+  82%,
+  100% {
+    transform: rotate(0deg);
+  }
+  88% {
+    transform: rotate(-6deg);
+  }
+  94% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes pet-ear-right {
+  0%,
+  82%,
+  100% {
+    transform: rotate(0deg);
+  }
+  88% {
+    transform: rotate(6deg);
+  }
+  94% {
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes pet-egg-wobble {
+  0%,
+  72%,
+  100% {
+    transform: rotate(0deg);
+  }
+  78% {
+    transform: rotate(-4deg);
+  }
+  84% {
+    transform: rotate(4deg);
+  }
+  90% {
+    transform: rotate(-2deg);
+  }
+}
+
+@keyframes pet-petting-squish {
+  0% {
+    transform: scale(1, 1) translateY(0);
+  }
+  30% {
+    transform: scale(1.09, 0.91) translateY(2px);
+  }
+  65% {
+    transform: scale(0.95, 1.06) translateY(-5px);
+  }
+  100% {
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+@keyframes pet-heart-rise {
+  0% {
+    transform: translateY(4px) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    transform: translateY(-4px) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-28px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+.pet-anim-breathe {
+  animation: pet-breathe 3.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.pet-anim-head {
+  animation: pet-head-bob 3.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.pet-anim-blink {
+  animation: pet-blink 4.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center center;
+}
+
+.pet-anim-tail {
+  animation: pet-tail-wag 1.35s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.pet-anim-tail-fast {
+  animation: pet-tail-wag 0.72s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.pet-anim-wing-l {
+  animation: pet-wing-left 2.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: right center;
+}
+
+.pet-anim-wing-r {
+  animation: pet-wing-right 2.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.pet-anim-ear-l {
+  animation: pet-ear-left 3.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: right bottom;
+}
+
+.pet-anim-ear-r {
+  animation: pet-ear-right 3.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: left bottom;
+}
+
+.pet-anim-egg {
+  animation: pet-egg-wobble 3.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.pet-anim-squish {
+  animation: pet-petting-squish 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pet-heart-float {
+  animation: pet-heart-rise 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-gentle-nudge,
   .animate-pop-celebrate,
   .animate-float-gentle,
-  .pet-trick-hop,
-  .pet-trick-spin,
-  .pet-trick-wave,
-  .pet-trick-twirl,
-  .animate-rocket-blast {
+  .pet-rig-hop,
+  .pet-shadow-hop,
+  .pet-rig-spin,
+  .pet-rig-wave,
+  .pet-head-wave,
+  .pet-limb-wave-r,
+  .pet-rig-twirl,
+  .pet-limb-flap-l,
+  .pet-limb-flap-r,
+  .pet-twirl-sparkles,
+  .animate-rocket-blast,
+  .animate-rocket-flame,
+  .animate-rocket-smoke-l,
+  .animate-rocket-smoke-r,
+  .animate-rocket-gantry,
+  .animate-rocket-stars,
+  .animate-rocket-pad-glow,
+  .animate-launchpad-rumble,
+  .animate-countdown-pop,
+  .animate-booster-left,
+  .animate-booster-right,
+  .animate-plasma-ignite,
+  .pet-anim-breathe,
+  .pet-anim-head,
+  .pet-anim-blink,
+  .pet-anim-tail,
+  .pet-anim-tail-fast,
+  .pet-anim-wing-l,
+  .pet-anim-wing-r,
+  .pet-anim-ear-l,
+  .pet-anim-ear-r,
+  .pet-anim-egg,
+  .pet-anim-squish,
+  .pet-heart-float {
     animation: none !important;
     transition: none !important;
   }

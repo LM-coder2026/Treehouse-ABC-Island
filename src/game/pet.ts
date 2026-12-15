@@ -494,3 +494,34 @@ export function updatePetSpecies(
     },
   };
 }
+
+export type PetMood = 'excited' | 'happy' | 'sleepy';
+
+export const PET_MOOD_META: Record<
+  PetMood,
+  { label: string; hebrewLabel: string; hint: string }
+> = {
+  excited: {
+    label: 'Super Excited',
+    hebrewLabel: 'נרגש ושמח מאוד',
+    hint: 'Sparkling with energy!',
+  },
+  happy: {
+    label: 'Happy & Cozy',
+    hebrewLabel: 'שמח ורגוע',
+    hint: 'Ready to learn together!',
+  },
+  sleepy: {
+    label: 'A Bit Sleepy',
+    hebrewLabel: 'קצת עייף — צריך חיבוק או חטיף',
+    hint: 'Needs cuddles or a snack!',
+  },
+};
+
+export function getPetMood(happiness: number | undefined): PetMood {
+  const h = typeof happiness === 'number' ? happiness : DEFAULT_PET_CARE.happiness;
+  if (h >= 80) return 'excited';
+  if (h >= 45) return 'happy';
+  return 'sleepy';
+}
+

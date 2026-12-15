@@ -1,21 +1,34 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { getPetStageInfo } from '../game/pet';
 import { DEFAULT_PET_ROOM, PET_ROOM_ITEMS } from '../game/petRoom';
-import { PetRoomItem, PetState, PetTrickId } from '../types/game';
+import { PetRoomItem, PetRoomSlot, PetState, PetTrickId } from '../types/game';
+import { playPetSound } from '../utils/audio';
 import { PetAvatar } from './PetAvatar';
 
 interface TreehouseRoomStageProps {
   pet: PetState;
   totalStars: number;
   activeTrick: PetTrickId | null;
+  sfxEnabled?: boolean;
+  petBurstCount?: number;
   lastTappedItemId: string | null;
   onTapRoomItem: (item: PetRoomItem) => void;
   onTapPet: () => void;
 }
 
+const SPOT_TRANSFORMS: Record<PetRoomSlot, string> = {
+  rug: 'translate-x-0 translate-y-0',
+  bed: '-translate-x-20 sm:-translate-x-32 translate-y-1',
+  toy: 'translate-x-20 sm:translate-x-32 -translate-y-3',
+  poster: '-translate-x-14 sm:-translate-x-24 -translate-y-2',
+};
+
 export const TreehouseRoomStage: React.FC<TreehouseRoomStageProps> = ({
   pet,
   totalStars,
   activeTrick,
+  sfxEnabled = true,
+  petBurstCount = 0,
   lastTappedItemId,
   onTapRoomItem,
   onTapPet,
@@ -26,6 +39,20 @@ export const TreehouseRoomStage: React.FC<TreehouseRoomStageProps> = ({
   const bedId = room.equipped.bed;
   const toyId = room.equipped.toy;
 
+  const [petSpot, setPetSpot] = useState<PetRoomSlot>('rug');
+  const [isHoppingToSpot, setIsHoppingToSpot] = useState(false);
+  const [spotBurstCount, setSpotBurstCount] = useState(0);
+  const hopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stageInfo = getPetStageInfo(totalStars);
+
+  useEffect(() => {
+    return () => {
+      if (hopTimerRef.current) {
+        clearTimeout(hopTimerRef.current);
+      }
+    };
+  }, []);
+
   const findItem = (id: string | undefined) =>
     id ? PET_ROOM_ITEMS.find((i) => i.id === id) : undefined;
 
@@ -34,8 +61,37 @@ export const TreehouseRoomStage: React.FC<TreehouseRoomStageProps> = ({
   const bedItem = findItem(bedId);
   const toyItem = findItem(toyId);
 
+  const handleRoomItemInteraction = (item: PetRoomItem) => {
+    setPetSpot(item.slot);
+    setIsHoppingToSpot(false);
+    if (hopTimerRef.current) {
+      clearTimeout(hopTimerRef.current);
+    }
+    requestAnimationFrame(() => {
+      setIsHoppingToSpot(true);
+      hopTimerRef.current = setTimeout(() => {
+        setIsHoppingToSpot(false);
+      }, 720);
+    });
+    setSpotBurstCount((c) => c + 1);
+    playPetSound(pet.species, stageInfo.stage, sfxEnabled);
+    onTapRoomItem(item);
+  };
+
+  const handlePetCenterTap = () => {
+    setPetSpot('rug');
+    playPetSound(pet.species, stageInfo.stage, sfxEnabled);
+    onTapPet();
+  };
+
+  const effectiveTrick: PetTrickId | null =
+    activeTrick ?? (isHoppingToSpot ? 'hop' : null);
+
   return (
-    <div className="relative w-full h-[184px] sm:h-[200px] rounded-2xl border border-[#D8E6DF] overflow-hidden bg-[#FDF6E7] select-none">
+    <div
+      data-pet-spot={petSpot}
+      className="relative w-full h-[184px] sm:h-[200px] rounded-2xl border border-[#D8E6DF] overflow-hidden bg-[#FDF6E7] select-none"
+    >
       {/* Cozy Treehouse Wall + Floor SVG */}
       <svg
         viewBox="0 0 600 220"
@@ -70,7 +126,7 @@ export const TreehouseRoomStage: React.FC<TreehouseRoomStageProps> = ({
       {posterItem && (
         <button
           type="button"
-          onClick={() => onTapRoomItem(posterItem)}
+          onClick={() => handleRoomItemInteraction(posterItem)}
           aria-label={`Tap ${posterItem.name}`}
           className={`absolute top-3 left-5 sm:left-8 w-24 h-18 rounded-xl border-2 border-[#78350F] shadow-xs cursor-pointer transition-transform hover:scale-105 active:scale-95 overflow-hidden ${
             lastTappedItemId === posterItem.id ? 'animate-pop-celebrate' : ''
@@ -110,7 +166,7 @@ export const TreehouseRoomStage: React.FC<TreehouseRoomStageProps> = ({
       {rugItem && (
         <button
           type="button"
-          onClick={() => onTapRoomItem(rugItem)}
+          onClick={() => handleRoomItemInteraction(rugItem)}
           aria-label={`Tap ${rugItem.name}`}
           className={`absolute bottom-2.5 left-1/2 -translate-x-1/2 w-56 sm:w-64 h-12 rounded-full border-2 shadow-xs cursor-pointer transition-transform hover:scale-103 active:scale-97 flex items-center justify-center ${
             rugId === 'rug-leaf'
@@ -134,7 +190,7 @@ export const TreehouseRoomStage: React.FC<TreehouseRoomStageProps> = ({
       {bedItem && (
         <button
           type="button"
-          onClick={() => onTapRoomItem(bedItem)}
+          onClick={() => handleRoomItemInteraction(bedItem)}
           aria-label={`Tap ${bedItem.name}`}
           className={`absolute bottom-4 left-4 sm:left-8 px-3 py-1.5 rounded-2xl border-2 shadow-xs cursor-pointer transition-transform hover:scale-105 active:scale-95 flex items-center gap-1.5 ${
             bedId === 'bed-nest'
@@ -157,7 +213,7 @@ export const TreehouseRoomStage: React.FC<TreehouseRoomStageProps> = ({
       {toyItem && (
         <button
           type="button"
-          onClick={() => onTapRoomItem(toyItem)}
+          onClick={() => handleRoomItemInteraction(toyItem)}
           aria-label={`Tap ${toyItem.name}`}
           className={`absolute top-[60px] right-6 sm:right-12 w-14 h-12 rounded-xl bg-white/90 border-2 border-[#D8E6DF] shadow-xs cursor-pointer transition-transform hover:scale-110 active:scale-95 flex items-center justify-center text-2xl ${
             lastTappedItemId === toyItem.id ? 'animate-pop-celebrate' : ''
@@ -173,21 +229,28 @@ export const TreehouseRoomStage: React.FC<TreehouseRoomStageProps> = ({
         </button>
       )}
 
-      {/* Live Pet Companion Standing on the Rug */}
-      <button
-        type="button"
-        onClick={onTapPet}
-        aria-label="Tap your pet in the Treehouse Room"
-        className="absolute bottom-5 left-1/2 -translate-x-1/2 z-10 cursor-pointer transition-transform hover:scale-105 active:scale-95 rounded-2xl focus-visible:outline-3 focus-visible:outline-[#0D9488]"
+      {/* Living Pet Companion — Frameless & Transparent, Hops Freely Across Room Spots */}
+      <div
+        className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-10 transition-transform duration-500 ease-out pointer-events-none ${SPOT_TRANSFORMS[petSpot]}`}
       >
-        <PetAvatar
-          pet={pet}
-          totalStars={totalStars}
-          size="md"
-          activeTrick={activeTrick}
-          className="!w-24 !h-24 !rounded-2xl border-2 border-white shadow-md"
-        />
-      </button>
+        <button
+          type="button"
+          onClick={handlePetCenterTap}
+          aria-label="Tap your pet in the Treehouse Room"
+          className="pointer-events-auto cursor-pointer transition-transform hover:scale-105 active:scale-95 rounded-full focus-visible:outline-3 focus-visible:outline-[#0D9488]"
+        >
+          <PetAvatar
+            pet={pet}
+            totalStars={totalStars}
+            size="md"
+            transparentBackdrop
+            activeTrick={effectiveTrick}
+            sfxEnabled={sfxEnabled}
+            externalBurstCount={petBurstCount + spotBurstCount}
+            className="!w-24 !h-24"
+          />
+        </button>
+      </div>
     </div>
   );
 };

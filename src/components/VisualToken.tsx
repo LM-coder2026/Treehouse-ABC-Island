@@ -79,6 +79,14 @@ const EMOJI_ART: Record<string, { glyph: string; bg: string }> = {
   fan: { glyph: '🌀', bg: '#E0F2FE' },
   man: { glyph: '🧑', bg: '#FFEDD5' },
   rat: { glyph: '🐭', bg: '#F1F5F9' },
+  flower: { glyph: '🌻', bg: '#FEF9C3' },
+  cake: { glyph: '🧁', bg: '#FCE7F3' },
+  cookie: { glyph: '🍪', bg: '#FFEDD5' },
+  moon: { glyph: '🌙', bg: '#EEF2FF' },
+  star: { glyph: '⭐', bg: '#FEF9C3' },
+  owl: { glyph: '🦉', bg: '#E0F2FE' },
+  bread: { glyph: '🥖', bg: '#FEF3C7' },
+  milk: { glyph: '🥛', bg: '#F8FAFC' },
 };
 
 export const VisualToken: React.FC<VisualTokenProps> = ({

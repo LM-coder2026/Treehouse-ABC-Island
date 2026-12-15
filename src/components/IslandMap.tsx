@@ -8,6 +8,7 @@ import {
   Gift,
   Heart,
   Home,
+  MessageSquareText,
   Pencil,
   PenTool,
   Printer,
@@ -27,7 +28,9 @@ import { STORYBOOKS_DATA } from '../data/storybooks';
 import { getThemeById } from '../game/missionsThemes';
 import {
   DEFAULT_PET_CARE,
+  PET_MOOD_META,
   PET_SPECIES_META,
+  getPetMood,
   getPetStageInfo,
 } from '../game/pet';
 import { GameSettings, ProgressState, StationId } from '../types/game';
@@ -60,17 +63,19 @@ const STATION_ICONS: Record<StationId, React.ReactNode> = {
   vocabulary: <BookOpen className="w-5 h-5" />,
   listening: <Ear className="w-5 h-5" />,
   spelling: <Pencil className="w-5 h-5" />,
+  sentences: <MessageSquareText className="w-5 h-5" />,
   mix: <Sparkles className="w-5 h-5" />,
 };
 
-// Coordinates aligned with the 5 sunny clearings & central treehouse on island_map_bg
+// Coordinates aligned with the sunny clearings & central treehouse on island_map_bg
 const DESKTOP_POSITIONS: Record<StationId, { top: string; left: string }> = {
-  letters: { top: '20%', left: '34%' },
-  phonology: { top: '31%', left: '70%' },
-  vocabulary: { top: '48%', left: '22%' },
-  listening: { top: '65%', left: '71%' },
-  spelling: { top: '76%', left: '37%' },
-  mix: { top: '43%', left: '49%' },
+  letters: { top: '18%', left: '37%' },
+  phonology: { top: '23%', left: '66%' },
+  vocabulary: { top: '44%', left: '21%' },
+  mix: { top: '44%', left: '49%' },
+  listening: { top: '47%', left: '77%' },
+  spelling: { top: '72%', left: '37%' },
+  sentences: { top: '72%', left: '63%' },
 };
 
 const STATION_ORDER: StationId[] = [
@@ -79,6 +84,7 @@ const STATION_ORDER: StationId[] = [
   'vocabulary',
   'listening',
   'spelling',
+  'sentences',
   'mix',
 ];
 
@@ -110,6 +116,7 @@ export const IslandMap: React.FC<IslandMapProps> = ({
       ? 'Mystery Egg'
       : PET_SPECIES_META[progress.pet.species].label;
   const petHappiness = (progress.pet.care ?? DEFAULT_PET_CARE).happiness;
+  const petMood = getPetMood(petHappiness);
   const activeTheme = getThemeById(progress.themes.activeThemeId);
 
   return (
@@ -345,11 +352,13 @@ export const IslandMap: React.FC<IslandMapProps> = ({
           </button>
 
           {/* Floating My Pet Companion Widget on Island Map */}
-          <div className="absolute bottom-4 left-4 z-10 w-64 bg-white/95 rounded-2xl border-2 border-[#C3DFD5] shadow-md p-3 flex items-center gap-3">
+          <div className="absolute bottom-4 left-4 z-10 w-68 bg-white/95 rounded-2xl border-2 border-[#C3DFD5] shadow-md p-3 flex items-center gap-3">
             <PetAvatar
               pet={progress.pet}
               totalStars={progress.totalStars}
               size="md"
+              interactive
+              sfxEnabled={settings.sfxEnabled}
               className="!w-16 !h-16 !rounded-xl"
             />
             <div className="min-w-0 flex-1 flex flex-col gap-1">
@@ -363,7 +372,8 @@ export const IslandMap: React.FC<IslandMapProps> = ({
               <div className="font-display font-bold text-sm text-[#16302B] truncate">
                 {petName}
               </div>
-              <div className="text-[11px] text-[#3E635B] tabular-nums">
+              <div className="text-[11px] text-[#3E635B] truncate tabular-nums">
+                {PET_MOOD_META[petMood].label} ·{' '}
                 {stageInfo.starsToNext > 0
                   ? `${stageInfo.starsToNext}★ to grow`
                   : 'Max level!'}
@@ -407,7 +417,11 @@ export const IslandMap: React.FC<IslandMapProps> = ({
 
           {STATION_ORDER.map((stationId) => {
             const meta = STATION_META[stationId];
-            const stats = progress.stations[stationId];
+            const stats = progress.stations[stationId] ?? {
+              roundsCompleted: 0,
+              bestStars: 0,
+              totalStars: 0,
+            };
             const pos = DESKTOP_POSITIONS[stationId];
             const isMix = stationId === 'mix';
 
@@ -487,6 +501,8 @@ export const IslandMap: React.FC<IslandMapProps> = ({
                 pet={progress.pet}
                 totalStars={progress.totalStars}
                 size="sm"
+                interactive
+                sfxEnabled={settings.sfxEnabled}
                 className="!w-12 !h-12"
               />
               <div className="min-w-0">
@@ -500,9 +516,10 @@ export const IslandMap: React.FC<IslandMapProps> = ({
                 <div className="font-display font-bold text-sm text-[#16302B] truncate">
                   {petName}
                 </div>
-                <div className="text-xs text-[#3E635B] tabular-nums">
+                <div className="text-xs text-[#3E635B] truncate tabular-nums">
+                  {PET_MOOD_META[petMood].label} ·{' '}
                   {stageInfo.starsToNext > 0
-                    ? `${stageInfo.starsToNext}★ to next stage`
+                    ? `${stageInfo.starsToNext}★ to grow`
                     : 'Island Guardian!'}
                 </div>
               </div>
@@ -683,7 +700,11 @@ export const IslandMap: React.FC<IslandMapProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {STATION_ORDER.map((stationId) => {
               const meta = STATION_META[stationId];
-              const stats = progress.stations[stationId];
+              const stats = progress.stations[stationId] ?? {
+                roundsCompleted: 0,
+                bestStars: 0,
+                totalStars: 0,
+              };
               const isMix = stationId === 'mix';
 
               return (

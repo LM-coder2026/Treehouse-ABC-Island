@@ -3,6 +3,7 @@ import {
   LETTERS_DATA,
   LISTENING_SCENARIOS,
   RHYME_PAIRS,
+  SENTENCE_PROMPTS,
   SPELLING_WORDS,
   VOCAB_ITEMS,
 } from '../data/curriculum';
@@ -13,6 +14,8 @@ import {
   LetterItem,
   ProgressState,
   RoundQuestion,
+  SentencePrompt,
+  SentenceQuestion,
   SpellingQuestion,
   SpellingWord,
   StationId,
@@ -42,6 +45,7 @@ export const DEFAULT_PROGRESS: ProgressState = {
     vocabulary: { roundsCompleted: 0, bestStars: 0, totalStars: 0 },
     listening: { roundsCompleted: 0, bestStars: 0, totalStars: 0 },
     spelling: { roundsCompleted: 0, bestStars: 0, totalStars: 0 },
+    sentences: { roundsCompleted: 0, bestStars: 0, totalStars: 0 },
     mix: { roundsCompleted: 0, bestStars: 0, totalStars: 0 },
   },
   masteredLetters: [],
@@ -204,6 +208,14 @@ function buildLettersQuestion(
       speechText: `Find the matching letter for ${target.upper}`,
       slowSpeechText: target.upper,
       echoTarget: target.upper,
+      speakPrompt: {
+        targetLetter: target.upper,
+        phoneme: target.phoneme,
+        anchorWord: target.anchorWord,
+        anchorVisualId: target.anchorVisualId,
+        promptCue: `Say "${target.upper}" or "${target.anchorWord}"`,
+        hebrewCue: `אמרו בקול "${target.upper}" או "${target.anchorWord}"`,
+      },
       displayLetter: promptLetter,
       options,
       correctOptionId: target.upper,
@@ -233,6 +245,14 @@ function buildLettersQuestion(
     speechText: target.upper,
     slowSpeechText: `${target.upper}, as in ${target.anchorWord}`,
     echoTarget: target.upper,
+    speakPrompt: {
+      targetLetter: target.upper,
+      phoneme: target.phoneme,
+      anchorWord: target.anchorWord,
+      anchorVisualId: target.anchorVisualId,
+      promptCue: `Say "${target.upper}" (${target.phoneme}) or "${target.anchorWord}"`,
+      hebrewCue: `אמרו בקול את האות ${target.upper} או המילה "${target.anchorWord}"`,
+    },
     options,
     correctOptionId: target.upper,
     hintText: `Listen for the sound ${target.phoneme} as in "${target.anchorWord}". ${target.hebrewHint}`,
@@ -286,6 +306,13 @@ function buildPhonologyQuestion(
       speechText: `Which word rhymes with ${rhyme.wordA}?`,
       slowSpeechText: `${rhyme.wordA}... Listen for the ending sound.`,
       echoTarget: rhyme.wordA,
+      speakPrompt: {
+        anchorWord: rhyme.wordB,
+        anchorVisualId: rhyme.visualB,
+        extraAcceptedWords: [rhyme.wordA],
+        promptCue: `Say the rhyme pair: "${rhyme.wordA}" and "${rhyme.wordB}"`,
+        hebrewCue: `אמרו בקול את מילת החרוז "${rhyme.wordB}"`,
+      },
       displayVisualId: rhyme.visualA,
       displayWord: rhyme.wordA,
       options,
@@ -328,6 +355,15 @@ function buildPhonologyQuestion(
     speechText: `Which word starts with the ${letterInfo.upper} sound?`,
     slowSpeechText: `${letterInfo.upper}, as in ${letterInfo.anchorWord}`,
     echoTarget: target.word,
+    speakPrompt: {
+      targetLetter: letterInfo.upper,
+      phoneme: letterInfo.phoneme,
+      anchorWord: target.word,
+      anchorVisualId: target.visualId,
+      extraAcceptedWords: [letterInfo.anchorWord],
+      promptCue: `Say "${letterInfo.upper}" (${letterInfo.phoneme}) or "${target.word}"`,
+      hebrewCue: `אמרו בקול את הצליל ${letterInfo.upper} או את המילה "${target.word}"`,
+    },
     displayLetter: `${letterInfo.upper} ${letterInfo.lower}`,
     options,
     correctOptionId: target.id,
@@ -487,6 +523,35 @@ function buildSpellingQuestion(
   };
 }
 
+function buildSentenceQuestion(
+  item: SentencePrompt,
+  settings: GameSettings,
+  rng: () => number,
+  index: number
+): SentenceQuestion {
+  const fullSentence = `${item.words.join(' ')}.`;
+  const extraDistractors =
+    settings.difficulty === 'challenge' ? item.distractors.slice(0, 1) : [];
+  const wordBank = shuffleArray([...item.words, ...extraDistractors], rng);
+
+  return {
+    kind: 'sentence',
+    id: `sent-${item.id}-${index}`,
+    sourceStation: 'sentences',
+    promptTitle: 'Put the words in order to make the sentence',
+    hebrewCue: `סדרו את המילים למשפט באנגלית: ${item.hebrewTranslation}`,
+    speechText: fullSentence,
+    slowSpeechText: item.words.join(', '),
+    echoTarget: item.words.join(' '),
+    targetWords: [...item.words],
+    wordBank,
+    visualIds: item.visualIds,
+    colorHex: item.colorHex,
+    hintText: `Starts with "${item.words[0]}" and ends with "${item.words[item.words.length - 1]}" (${item.hebrewTranslation}).`,
+    masteryToken: { type: 'word', value: item.masteryWord },
+  };
+}
+
 export function generateRoundQuestions(
   station: StationId,
   settings: GameSettings,
@@ -558,14 +623,23 @@ export function generateRoundQuestions(
     return questions;
   }
 
-  // 'mix': balanced adventure across all 5 stations!
+  const sentencePool = shuffleArray(SENTENCE_PROMPTS, rng);
+  if (station === 'sentences') {
+    for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
+      const item = sentencePool[i % sentencePool.length];
+      questions.push(buildSentenceQuestion(item, settings, rng, i));
+    }
+    return questions;
+  }
+
+  // 'mix': balanced adventure across all stations!
   questions.push(
     buildLettersQuestion(letterPool[0], letterPool, 'match-case', optionCount, rng, 0),
-    buildLettersQuestion(letterPool[1 % letterPool.length], letterPool, 'hear-letter', optionCount, rng, 1),
-    buildPhonologyQuestion(letterPool, vocabPool, optionCount, rng, 2),
-    buildVocabularyQuestion(vocabPool[0], vocabPool, optionCount, rng, 3),
+    buildPhonologyQuestion(letterPool, vocabPool, optionCount, rng, 1),
+    buildVocabularyQuestion(vocabPool[0], vocabPool, optionCount, rng, 2),
     buildListeningQuestion(scenarioOrder[0], optionCount, rng),
-    buildSpellingQuestion(usableSpelling[0], settings, rng, 5)
+    buildSpellingQuestion(usableSpelling[0], settings, rng, 4),
+    buildSentenceQuestion(sentencePool[0], settings, rng, 5)
   );
   return questions;
 }
@@ -593,6 +667,32 @@ export function evaluateSpellingAttempt(
   const wrongIndices: number[] = [];
   targetChars.forEach((char, idx) => {
     if ((enteredLetters[idx] ?? '').toLowerCase() !== char) {
+      wrongIndices.push(idx);
+    }
+  });
+
+  return {
+    isComplete: true,
+    isCorrect: wrongIndices.length === 0,
+    wrongIndices,
+  };
+}
+
+export function evaluateSentenceAttempt(
+  targetWords: string[],
+  enteredWords: (string | null)[]
+): { isComplete: boolean; isCorrect: boolean; wrongIndices: number[] } {
+  const isComplete =
+    enteredWords.length === targetWords.length &&
+    enteredWords.every((w) => typeof w === 'string' && w.trim().length > 0);
+
+  if (!isComplete) {
+    return { isComplete: false, isCorrect: false, wrongIndices: [] };
+  }
+
+  const wrongIndices: number[] = [];
+  targetWords.forEach((word, idx) => {
+    if ((enteredWords[idx] ?? '').trim().toLowerCase() !== word.toLowerCase()) {
       wrongIndices.push(idx);
     }
   });
@@ -649,6 +749,9 @@ export function computeUnlockedBadges(progress: ProgressState): string[] {
   if (customRoomCount >= 2) {
     unlocked.add('room-designer');
   }
+  if ((progress.stations.sentences?.roundsCompleted ?? 0) >= 1) {
+    unlocked.add('sentence-builder');
+  }
 
   return BADGE_DEFINITIONS.map((b) => b.id).filter((id) => unlocked.has(id));
 }
@@ -661,7 +764,11 @@ export function applyRoundResultToProgress(
   bonusStars = 0
 ): { nextProgress: ProgressState; newlyUnlockedBadges: string[] } {
   const totalEarned = earnedStars + Math.max(0, bonusStars);
-  const prevStation = prev.stations[station];
+  const prevStation = prev.stations[station] ?? {
+    roundsCompleted: 0,
+    bestStars: 0,
+    totalStars: 0,
+  };
   const nextStation = {
     roundsCompleted: prevStation.roundsCompleted + 1,
     bestStars: Math.max(prevStation.bestStars, earnedStars),

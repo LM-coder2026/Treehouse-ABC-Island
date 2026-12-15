@@ -1,4 +1,4 @@
-import { SpeechAccent } from '../types/game';
+import { PetSpecies, SpeechAccent } from '../types/game';
 
 export type SfxKind =
   | 'tap'
@@ -9,7 +9,10 @@ export type SfxKind =
   | 'fanfare'
   | 'reward'
   | 'pop'
-  | 'streak';
+  | 'streak'
+  | 'rocket'
+  | 'countdown'
+  | 'stage';
 
 let sharedAudioCtx: AudioContext | null = null;
 let safetyTimerId: ReturnType<typeof setTimeout> | null = null;
@@ -171,9 +174,137 @@ export function playSfx(kind: SfxKind, enabled: boolean) {
       playTone(ctx, 783.99, 0.06, 0.1, 'triangle', 0.13);
       playTone(ctx, 1046.5, 0.12, 0.16, 'sine', 0.14);
       playTone(ctx, 1318.51, 0.18, 0.22, 'sine', 0.12);
+    } else if (kind === 'rocket') {
+      // Synthesized rocket ignition rumble + ascending thruster whoosh
+      const now = ctx.currentTime;
+      const duration = 1.25;
+      const sampleCount = Math.floor(ctx.sampleRate * duration);
+      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(160, now);
+      filter.frequency.exponentialRampToValueAtTime(980, now + 0.55);
+      filter.frequency.exponentialRampToValueAtTime(340, now + duration);
+
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.0001, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.18, now + 0.14);
+      noiseGain.gain.setValueAtTime(0.16, now + 0.55);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + duration + 0.02);
+
+      // Sub-bass engine thrust hum
+      const thrustOsc = ctx.createOscillator();
+      const thrustGain = ctx.createGain();
+      thrustOsc.type = 'triangle';
+      thrustOsc.frequency.setValueAtTime(72, now);
+      thrustOsc.frequency.exponentialRampToValueAtTime(145, now + 0.75);
+      thrustGain.gain.setValueAtTime(0.0001, now);
+      thrustGain.gain.exponentialRampToValueAtTime(0.11, now + 0.12);
+      thrustGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+      thrustOsc.connect(thrustGain);
+      thrustGain.connect(ctx.destination);
+      thrustOsc.start(now);
+      thrustOsc.stop(now + 0.98);
+    } else if (kind === 'countdown') {
+      // Crisp pre-launch countdown pip
+      playTone(ctx, 880, 0, 0.085, 'sine', 0.11);
+      playTone(ctx, 440, 0, 0.075, 'triangle', 0.06);
+    } else if (kind === 'stage') {
+      // Mechanical booster separation click + bright upper-stage plasma ignite shimmer
+      playTone(ctx, 520, 0, 0.08, 'triangle', 0.11);
+      playTone(ctx, 290, 0.05, 0.11, 'sine', 0.09);
+      playTone(ctx, 784, 0.07, 0.18, 'sine', 0.12);
+      playTone(ctx, 1174.66, 0.12, 0.24, 'triangle', 0.1);
     }
   } catch {
     // Audio playback can fail silently if blocked by browser policy
+  }
+}
+
+export function playPetSound(
+  species: PetSpecies,
+  stage: number,
+  enabled: boolean
+) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    if (stage === 0) {
+      // Cozy hollow egg tap / rattle
+      playTone(ctx, 440, 0, 0.08, 'triangle', 0.1);
+      playTone(ctx, 587.33, 0.07, 0.11, 'triangle', 0.09);
+      return;
+    }
+
+    const now = ctx.currentTime;
+    if (species === 'owl') {
+      // Gentle two-note soft owl hoot ("hoo-hoooo")
+      const osc1 = ctx.createOscillator();
+      const gain1 = ctx.createGain();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(415, now);
+      osc1.frequency.exponentialRampToValueAtTime(380, now + 0.11);
+      gain1.gain.setValueAtTime(0.0001, now);
+      gain1.gain.exponentialRampToValueAtTime(0.13, now + 0.02);
+      gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+      osc1.connect(gain1);
+      gain1.connect(ctx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.14);
+
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(360, now + 0.16);
+      osc2.frequency.exponentialRampToValueAtTime(310, now + 0.44);
+      gain2.gain.setValueAtTime(0.0001, now + 0.16);
+      gain2.gain.exponentialRampToValueAtTime(0.14, now + 0.2);
+      gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.start(now + 0.16);
+      osc2.stop(now + 0.48);
+    } else if (species === 'puppy') {
+      // Cheerful gentle double puppy yip ("arf! arf!")
+      [0, 0.15].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(440, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(740, now + offset + 0.055);
+        osc.frequency.exponentialRampToValueAtTime(520, now + offset + 0.11);
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + offset + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.13);
+      });
+    } else {
+      // Friendly Sparky Dragon warm chirp-purr
+      playTone(ctx, 329.63, 0, 0.09, 'triangle', 0.11);
+      playTone(ctx, 440, 0.07, 0.1, 'triangle', 0.12);
+      playTone(ctx, 659.25, 0.14, 0.18, 'sine', 0.11);
+    }
+  } catch {
+    // Ignore browser audio policy errors
   }
 }
 
@@ -202,9 +333,11 @@ export function speakEnglish(
     enabled: boolean;
     accent: SpeechAccent;
     slow?: boolean;
+    rate?: number;
     singleLetterOnly?: boolean;
     onStart?: () => void;
     onEnd?: () => void;
+    onWordBoundary?: (charIndex: number) => void;
   }
 ): boolean {
   const spokenText = normalizeSpeechText(text, options.singleLetterOnly);
@@ -213,9 +346,12 @@ export function speakEnglish(
     return false;
   }
 
+  const effectiveRate = options.rate ?? (options.slow ? 0.65 : 0.92);
+  const wordCount = Math.max(1, spokenText.split(/\s+/).filter(Boolean).length);
+
   // Prevent duplicate back-to-back utterance of identical text within 150ms
   const now = Date.now();
-  const dedupeKey = `${spokenText}|${options.slow ? 'slow' : 'norm'}|${options.accent}`;
+  const dedupeKey = `${spokenText}|${effectiveRate.toFixed(2)}|${options.accent}`;
   if (dedupeKey === lastSpokenKey && now - lastSpokenTime < 150) {
     return false;
   }
@@ -227,10 +363,14 @@ export function speakEnglish(
   if (!isSpeechSupported()) {
     // Graceful visual-caption fallback when speech synthesis isn't supported
     options.onStart?.();
+    const fallbackMs = Math.max(
+      options.slow || effectiveRate < 0.8 ? 1200 : 850,
+      Math.round((wordCount * 460) / Math.max(0.45, effectiveRate))
+    );
     fallbackTimerId = setTimeout(() => {
       fallbackTimerId = null;
       options.onEnd?.();
-    }, options.slow ? 1200 : 850);
+    }, fallbackMs);
     return false;
   }
 
@@ -238,7 +378,7 @@ export function speakEnglish(
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.lang = options.accent;
-    utterance.rate = options.slow ? 0.65 : 0.92;
+    utterance.rate = effectiveRate;
     utterance.pitch = 1.05;
 
     const voices = window.speechSynthesis.getVoices();
@@ -270,12 +410,25 @@ export function speakEnglish(
     utterance.onstart = startOnce;
     utterance.onend = finish;
     utterance.onerror = finish;
+    if (options.onWordBoundary) {
+      utterance.onboundary = (event) => {
+        if (event.name === 'word' || typeof event.charIndex === 'number') {
+          options.onWordBoundary?.(event.charIndex);
+        }
+      };
+    }
 
     startOnce();
     window.speechSynthesis.speak(utterance);
 
-    // Safety timeout in headless browsers where speechSynthesis events never fire
-    safetyTimerId = setTimeout(finish, options.slow ? 2200 : 1500);
+    // Safety timeout scaled to word count & speech rate so slower story reads finish cleanly
+    const estimatedMs =
+      Math.round((wordCount * 620) / Math.max(0.45, effectiveRate)) + 1400;
+    const safetyMs = Math.max(
+      options.slow || effectiveRate < 0.8 ? 2800 : 1500,
+      estimatedMs
+    );
+    safetyTimerId = setTimeout(finish, safetyMs);
     return true;
   } catch {
     clearSpeechTimers();

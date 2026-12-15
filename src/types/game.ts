@@ -18,6 +18,7 @@ export type StationId =
   | 'vocabulary'
   | 'listening'
   | 'spelling'
+  | 'sentences'
   | 'mix';
 
 export type DifficultyMode = 'easy' | 'challenge';
@@ -264,7 +265,7 @@ export interface ChoiceOption {
 export interface ChoiceQuestion {
   kind: 'choice';
   id: string;
-  sourceStation: Exclude<StationId, 'mix' | 'spelling'>;
+  sourceStation: Exclude<StationId, 'mix' | 'spelling' | 'sentences'>;
   subtype:
     | 'match-case'
     | 'hear-letter'
@@ -278,6 +279,15 @@ export interface ChoiceQuestion {
   speechText: string;
   slowSpeechText?: string;
   echoTarget?: string;
+  speakPrompt?: {
+    targetLetter?: string;
+    phoneme?: string;
+    anchorWord: string;
+    anchorVisualId?: string;
+    extraAcceptedWords?: string[];
+    promptCue: string;
+    hebrewCue: string;
+  };
   displayLetter?: string;
   displayVisualId?: string;
   displayWord?: string;
@@ -303,7 +313,34 @@ export interface SpellingQuestion {
   masteryToken: { type: 'word'; value: string };
 }
 
-export type RoundQuestion = ChoiceQuestion | SpellingQuestion;
+export interface SentencePrompt {
+  id: string;
+  words: string[];
+  hebrewTranslation: string;
+  visualIds: string[];
+  colorHex?: string;
+  distractors: string[];
+  masteryWord: string;
+}
+
+export interface SentenceQuestion {
+  kind: 'sentence';
+  id: string;
+  sourceStation: 'sentences';
+  promptTitle: string;
+  hebrewCue: string;
+  speechText: string;
+  slowSpeechText: string;
+  echoTarget: string;
+  targetWords: string[];
+  wordBank: string[];
+  visualIds: string[];
+  colorHex?: string;
+  hintText: string;
+  masteryToken: { type: 'word'; value: string };
+}
+
+export type RoundQuestion = ChoiceQuestion | SpellingQuestion | SentenceQuestion;
 
 export interface BadgeDefinition {
   id: string;

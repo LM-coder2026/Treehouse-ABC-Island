@@ -13,12 +13,17 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { BADGE_DEFINITIONS } from '../data/curriculum';
 import { STORYBOOKS_DATA, tokenizeStorySentence } from '../data/storybooks';
 import { GameSettings, ProgressState, StorybookDef } from '../types/game';
 import { playSfx, speakEnglish, stopSpeech } from '../utils/audio';
 import { ConfettiOverlay } from './ConfettiOverlay';
 import { EchoChallenge } from './EchoChallenge';
 import { VisualToken } from './VisualToken';
+
+const STORY_READ_RATE = 0.62;
+const STORY_SLOW_RATE = 0.45;
+const STORY_WORD_RATE = 0.68;
 
 interface StorybookReaderProps {
   settings: GameSettings;
@@ -92,6 +97,7 @@ export const StorybookReader: React.FC<StorybookReaderProps> = ({
     speakEnglish(cleanWord, {
       enabled: settings.speechEnabled,
       accent: settings.accent,
+      rate: STORY_WORD_RATE,
       onEnd: () => {
         setActiveWordIdx((curr) => (curr === idx ? null : curr));
       },
@@ -101,28 +107,59 @@ export const StorybookReader: React.FC<StorybookReaderProps> = ({
   const readWholePage = (slow = false) => {
     if (!selectedBook) return;
     const page = selectedBook.pages[pageIndex];
-    const tokens = tokenizeStorySentence(page.sentence);
+    const normalizedSentence = page.sentence.trim().replace(/\s+/g, ' ');
+    const tokens = tokenizeStorySentence(normalizedSentence);
     clearWordTimers();
     playSfx('tap', settings.sfxEnabled);
 
+    // Precompute character start/end spans for speech boundary word sync
+    const tokenSpans: { start: number; end: number }[] = [];
+    let searchFrom = 0;
+    for (const tok of tokens) {
+      const start = normalizedSentence.indexOf(tok.display, searchFrom);
+      if (start >= 0) {
+        tokenSpans.push({ start, end: start + tok.display.length });
+        searchFrom = start + tok.display.length;
+      } else {
+        tokenSpans.push({ start: searchFrom, end: searchFrom });
+      }
+    }
+
     let cursor = 0;
+    let boundaryDriven = false;
     setActiveWordIdx(0);
-    const stepMs = slow ? 520 : 340;
+    const stepMs = slow ? 840 : 600;
     highlightTimerRef.current = setInterval(() => {
+      if (boundaryDriven) return;
       cursor += 1;
       if (cursor >= tokens.length) {
-        clearWordTimers();
+        if (highlightTimerRef.current !== null) {
+          clearInterval(highlightTimerRef.current);
+          highlightTimerRef.current = null;
+        }
       } else {
         setActiveWordIdx(cursor);
       }
     }, stepMs);
 
-    speakEnglish(page.sentence, {
+    speakEnglish(normalizedSentence, {
       enabled: settings.speechEnabled,
       accent: settings.accent,
       slow,
+      rate: slow ? STORY_SLOW_RATE : STORY_READ_RATE,
+      onWordBoundary: (charIndex) => {
+        const matchedIdx = tokenSpans.findIndex(
+          (span, idx) =>
+            charIndex >= span.start &&
+            (charIndex <= span.end || idx === tokenSpans.length - 1)
+        );
+        if (matchedIdx >= 0) {
+          boundaryDriven = true;
+          setActiveWordIdx(matchedIdx);
+        }
+      },
       onEnd: () => {
-        // Let visual highlight finish gracefully if speech finishes slightly early
+        clearWordTimers();
       },
     });
   };
@@ -287,7 +324,7 @@ export const StorybookReader: React.FC<StorybookReaderProps> = ({
                     Tap-to-Hear Picture Books
                   </h2>
                   <p className="text-sm text-[#3E635B]">
-                    Pick a story, tap any English word to hear it clearly, and earn +2 stars!
+                    Pick a story, tap any English word to hear it clearly, and earn bonus stars!
                   </p>
                 </div>
               </div>
@@ -406,6 +443,7 @@ export const StorybookReader: React.FC<StorybookReaderProps> = ({
                         speakEnglish(tok, {
                           enabled: settings.speechEnabled,
                           accent: settings.accent,
+                          rate: STORY_WORD_RATE,
                         });
                       }}
                       aria-label={`Hear story picture word ${tok}`}
@@ -547,6 +585,7 @@ export const StorybookReader: React.FC<StorybookReaderProps> = ({
                   speakEnglish(currentQuiz.prompt, {
                     enabled: settings.speechEnabled,
                     accent: settings.accent,
+                    rate: STORY_READ_RATE,
                   })
                 }
                 aria-label="Read story question aloud"
@@ -622,7 +661,14 @@ export const StorybookReader: React.FC<StorybookReaderProps> = ({
 
             {lastReward && lastReward.newlyUnlockedBadges.length > 0 && (
               <div className="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[#047857] text-sm font-bold">
-                New Explorer Badge Unlocked: Story Explorer!
+                New Explorer Badge Unlocked:{' '}
+                {lastReward.newlyUnlockedBadges
+                  .map(
+                    (id) =>
+                      BADGE_DEFINITIONS.find((b) => b.id === id)?.title ?? id
+                  )
+                  .join(', ')}
+                !
               </div>
             )}
 
